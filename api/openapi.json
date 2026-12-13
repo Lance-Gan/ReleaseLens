@@ -1,0 +1,465 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ReleaseLens self-hosted API",
+    "version": "0.2.0",
+    "description": "Same-origin metadata service. Access control belongs at the private ingress. No GitHub token is accepted from a browser."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "health",
+        "summary": "Read process liveness without contacting GitHub",
+        "responses": {
+          "200": {
+            "description": "Running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "const": "ok"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "version"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compare": {
+      "post": {
+        "operationId": "compare",
+        "summary": "Compare the uploaded asset names for two releases",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ReleaseInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AssetInput"
+                  }
+                ]
+              },
+              "example": {
+                "mode": "release",
+                "repo": "sharkdp/bat",
+                "from": "v0.26.1",
+                "to": "v0.27.0"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful lookup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request could not be completed. This is not a missing asset verdict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags": {
+      "post": {
+        "operationId": "listTags",
+        "summary": "List published release tags in pages of 30",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 280,
+                    "example": "sharkdp/bat"
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 1
+                  }
+                },
+                "required": [
+                  "repo"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "repo": "sharkdp/bat",
+                "page": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful lookup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tags"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request could not be completed. This is not a missing asset verdict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ReleaseInput": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "const": "release"
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 280,
+            "example": "sharkdp/bat"
+          },
+          "from": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 256,
+            "default": "latest"
+          }
+        },
+        "required": [
+          "mode",
+          "repo",
+          "from"
+        ],
+        "additionalProperties": false
+      },
+      "AssetInput": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "const": "asset"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "example": "https://github.com/sharkdp/bat/releases/download/v0.26.1/bat_0.26.1_i686.deb"
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 256,
+            "default": "latest"
+          }
+        },
+        "required": [
+          "mode",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "Tags": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tag": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "prerelease": {
+                  "type": "boolean"
+                },
+                "publishedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "tag",
+                "prerelease",
+                "publishedAt"
+              ]
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ]
+      },
+      "Metadata": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Number of bytes reported by GitHub"
+          },
+          "digest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^sha256:[0-9a-fA-F]{64}$",
+            "description": "Upstream metadata only. The service does not download assets."
+          }
+        },
+        "required": [
+          "size",
+          "digest"
+        ]
+      },
+      "Release": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "prerelease": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "info": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Metadata"
+            }
+          }
+        },
+        "required": [
+          "tag",
+          "count",
+          "prerelease",
+          "url",
+          "info"
+        ]
+      },
+      "File": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "expected": {
+            "type": "string",
+            "minLength": 1
+          },
+          "present": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "expected",
+          "present"
+        ]
+      },
+      "Comparison": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 280,
+            "example": "sharkdp/bat"
+          },
+          "mode": {
+            "enum": [
+              "asset",
+              "release"
+            ]
+          },
+          "status": {
+            "enum": [
+              "match",
+              "missing",
+              "review",
+              "changed"
+            ]
+          },
+          "before": {
+            "$ref": "#/components/schemas/Release"
+          },
+          "after": {
+            "$ref": "#/components/schemas/Release"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "matched": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "missing": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "added": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "matched",
+              "missing",
+              "added"
+            ]
+          },
+          "matchedTargets": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/File"
+            }
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "selection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/File"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "repo",
+          "mode",
+          "status",
+          "before",
+          "after",
+          "counts",
+          "matchedTargets",
+          "rows",
+          "added",
+          "selection",
+          "candidates"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      }
+    }
+  }
+}

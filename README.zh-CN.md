@@ -7,6 +7,7 @@
   <a href="https://lance-gan.github.io/ReleaseLens/"><strong>在线体验</strong></a> ·
   <a href="https://github.com/Lance-Gan/ReleaseLens/releases/latest/download/ReleaseLens.html">下载单文件版</a> ·
   <a href="#命令行">命令行</a> · <a href="#github-action">GitHub Action</a> ·
+  <a href="#本地运行与自托管">自托管</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -16,7 +17,7 @@
 
 ## 用真实案例试一下
 
-以下示例使用 2026 年 12 月 13 日保存的公开发布清单。点击示例即可离线查看，主动运行检查时才会向 GitHub 查询新数据。
+以下示例使用 2026 年 12 月 13 日保存的公开发布清单。点击示例即可离线查看，浏览可选标签和运行实时检查时会联网。
 
 | 示例 | 变化 | 核对依据 |
 | --- | --- | --- |
@@ -26,77 +27,124 @@
 | [Ollama](https://lance-gan.github.io/ReleaseLens/#demo=ollama) | 移除 JetPack 5 支持 | [v0.40.18](https://github.com/ollama/ollama/releases/tag/v0.40.18) |
 | [lazygit](https://lance-gan.github.io/ReleaseLens/#demo=lazygit) | macOS ARM64 包沿用原命名规则 | [v0.68.0](https://github.com/jesseduffield/lazygit/releases/tag/v0.68.0) |
 
-## 检查自己的链接
+## 操作流程
 
-1. 在 GitHub 的旧版本发布页复制一个附件链接，格式为 `https://github.com/owner/repo/releases/download/版本标签/文件名`。请去掉查询参数和片段。
-2. 填写新版本的完整标签，保留原有的 `v` 前缀。留空或填 `latest` 时会查询 GitHub 指定的最新正式版。
-3. 点击「检查升级」。匹配时可以复制固定版本的目标地址。有疑似改名时请先对照发布说明，确认用途、系统和架构。
+1. 打开[在线工作区](https://lance-gan.github.io/ReleaseLens/)，填入仓库名，例如 `sharkdp/bat`。可以用下拉菜单查找版本，也可以直接输入完整标签。目标留空时采用 GitHub 指定的最新正式版。
+2. 只想查一条脚本里的链接时，切换到「单个链接」。格式为 `https://github.com/owner/repo/releases/download/标签/文件名`，请去掉查询参数和片段。
+3. 按匹配状态、系统、架构和文件类型筛选。展开文件行就能看到预期名称、实际名称或候选文件。匹配和新增的文件可以复制下载链接，候选项需要手动核对。
+4. 点击「导出」即可复制 Markdown、下载 JSON 或 CSV，也可以生成对应的命令行和 GitHub Actions 步骤。支持跨页勾选后只导出部分行。改变筛选和排序会清空勾选。
+5. 使用「打开 JSON 报告」离线复查以前的导出结果，包括 CLI 批量报告。工具会用报告中的清单重新计算，无法证明报告来源真实。分享链接只带固定版本的查询参数，需要接收方主动确认后才会联网。
 
-选择「对比两个版本」可以一次核对整版附件。按匹配情况筛选、搜索文件，再点某行右侧的放大镜即可单独检查该文件，无需重新联网。结果可复制为 Markdown 或导出为 JSON。分享链接会固定目标标签，方便别人复查。
+收藏保存在本机。历史记录默认关闭，开启后最多保留最近 20 次成功完成的单次联网检查参数。使用无痕模式或清空浏览器存储可能会丢失这些数据。日期按 UTC 显示。
 
-网页版无后端、无统计脚本、无需安装依赖。可[在线使用](https://lance-gan.github.io/ReleaseLens/)，也可以双击项目中的 `docs/index.html`，或打开[便携版 HTML](https://github.com/Lance-Gan/ReleaseLens/releases/latest/download/ReleaseLens.html)。
+按 `/` 搜索文件，`J` 和 `K` 查看相邻项，`Esc` 收起详情，`Ctrl/⌘ + Enter` 开始检查，`?` 打开指南。
 
 ## 命令行
 
-安装 Node.js 22 或更高版本后，在项目目录中直接运行。无需安装第三方运行库。
+安装 Node.js 22 或更高版本即可运行。项目没有第三方运行依赖。
 
 ```sh
 git clone https://github.com/Lance-Gan/ReleaseLens.git
 cd ReleaseLens
 node bin/releaselens.js demo lazygit
+node bin/releaselens.js diff sharkdp/bat --from v0.26.1 --to v0.27.0 --format md
 ```
 
-下面的命令会触发一个可复现的改名案例，预期退出码为 `1`。
+以下命令会命中真实的文件改名案例，预期退出码为 `1`。
 
 ```sh
 node bin/releaselens.js check https://github.com/sharkdp/bat/releases/download/v0.26.1/bat_0.26.1_i686.deb --to v0.27.0
 ```
 
-还可以对比完整版本、离线复查缺失的文件，或在检查最新正式版时启用严格模式。
+[批量检查](https://lance-gan.github.io/ReleaseLens/#batch)支持每批 1 至 25 项。每行写 `仓库 原标签 [目标标签]` 或 `附件直链 [目标标签]`，以 `#` 开头的行是注释。可以直接使用[示例清单](examples/checks.txt)或网页下载的 JSON 数组。
 
 ```sh
-node bin/releaselens.js diff sharkdp/bat --from v0.26.1 --to v0.27.0 --format md
+node bin/releaselens.js batch examples/checks.txt --format json > review.json
+node bin/releaselens.js batch - --fail-on-missing < examples/checks.txt
 node bin/releaselens.js demo llama --all --format json
-node bin/releaselens.js diff cli/cli --from v2.60.0 --fail-on-missing
 ```
+
+输出格式包括 `text`、`json` 和 `md`。命令行可使用 `GITHUB_TOKEN` 环境变量。批量检查会先校验整份输入，再依次查询。同一批内重复的版本清单会复用。遇到限流或无效凭据时，余下任务会标为未完成。
 
 | 退出码 | 含义 |
 | --- | --- |
-| `0` | 所选文件匹配，或整版对比已完成且未触发严格模式 |
-| `1` | 所选文件未匹配。整版对比需要带上 `--fail-on-missing` 才会因未匹配而退出 |
-| `2` | 无法判断。请检查输入、仓库权限、网络或 API 限流 |
-
-输出格式有 `text`、`json` 和 `md`。命令行联网检查支持可选的 `GITHUB_TOKEN` 环境变量。运行 `node bin/releaselens.js --help` 查看完整选项。
+| `0` | 单链接匹配，或整版、批量检查完成且未触发严格模式 |
+| `1` | 单链接未匹配，或整版、批量检查在 `--fail-on-missing` 模式下发现未匹配项 |
+| `2` | 参数错误、查询失败或至少一项未完成 |
 
 ## GitHub Action
 
-把以下步骤放在安装工具或构建之前。Action 直接运行仓库里的 JavaScript，无需安装依赖。
+在安装工具之前加入以下步骤。网页的「导出 → 接入 CI 或命令行」也能按本次结果生成配置。
 
 ```yaml
-- name: 检查上游安装包文件名
-  uses: Lance-Gan/ReleaseLens@v0.1.0
+- name: 检查上游安装包名称
+  uses: Lance-Gan/ReleaseLens@v0.2.0
   with:
     url: https://github.com/jesseduffield/lazygit/releases/download/v0.67.0/lazygit_0.67.0_darwin_arm64.tar.gz
     to: v0.68.0
     token: ${{ github.token }}
 ```
 
-如需对比全部附件，把 `url` 换成 `repository: owner/repo` 和 `from: v1.0.0`。目标版本默认为 `latest`。默认情况下，附件未匹配会导致该步骤失败。若只需报告，设置 `fail-on-missing: 'false'`。输入和 API 错误始终会导致失败。可选的令牌需要对目标仓库内容有读取权限。
+要检查整版，把 `url` 换成 `repository: owner/repo` 和 `from: v1.0.0`。目标默认使用 `latest`。要在同一步骤检查多个依赖，用 `checks` 替代这组参数。
 
-执行摘要里有 Markdown 报告，输出字段为 `status`、`resolved-tag`、`missing-count` 和 `added-count`。状态值包括 `match`、`review`、`missing` 和 `changed`。计数针对整版，单链接的判定只看所选文件。
+```yaml
+- name: 生成多个依赖的升级报告
+  uses: Lance-Gan/ReleaseLens@v0.2.0
+  with:
+    checks: |
+      sharkdp/bat v0.26.1 v0.27.0
+      jesseduffield/lazygit v0.67.0 v0.68.0
+    fail-on-missing: 'false'
+    token: ${{ github.token }}
+```
+
+默认情况下，文件未匹配会使步骤失败。设置 `fail-on-missing: 'false'` 可只生成报告，未完成的检查仍会导致失败。可选的令牌需要有目标仓库的读取权限。在受控工作流中请审查代码并[固定完整提交 SHA](https://docs.github.com/en/actions/reference/security/secure-use)。
+
+每次运行都会写入任务摘要和 `status`。单次检查还输出 `resolved-tag`、`missing-count` 和 `added-count`，后两项统计整个版本。批量检查输出 `affected-checks` 和 `incomplete-checks`。详情见 [action.yml](action.yml)。
+
+## 本地运行与自托管
+
+在线页面、`docs/index.html` 和[单文件 HTML](https://github.com/Lance-Gan/ReleaseLens/releases/latest/download/ReleaseLens.html)直接从浏览器向 GitHub 查询。内置案例和已保存的 JSON 报告可离线使用。
+
+如需让团队通过自己的后端查询，可在项目根目录运行 `npm start`，然后访问 [127.0.0.1:4173](http://127.0.0.1:4173)。也可以使用 Docker。
+
+```sh
+docker build -t releaselens:0.2.0 .
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -p 127.0.0.1:4173:4173 releaselens:0.2.0
+```
+
+自托管服务提供[接口规范](api/openapi.json)、健康检查、请求编号、仓库白名单和可选的结构化日志。版本元数据在进程内最多缓存 60 秒。可访问 [OpenAPI 文档](http://127.0.0.1:4173/api/v1/openapi.json) 或直接调用接口。
+
+```sh
+curl -fsS http://127.0.0.1:4173/api/v1/compare \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"release","repo":"sharkdp/bat","from":"v0.26.1","to":"v0.27.0"}'
+```
+
+**部署边界**　服务使用同一套仓库权限，没有内置用户账号、单点登录或租户隔离。团队使用时请在内网入口配置 TLS 和身份认证，限制后端端口的访问，并保留原始 Host。不同权限组应部署独立实例。
+
+| 参数 | 说明 |
+| --- | --- |
+| `PORT` | 服务端口，默认 4173 |
+| `RELEASELENS_BIND` | Node 默认监听 127.0.0.1，容器内部为 0.0.0.0 |
+| `RELEASELENS_ORIGIN` | 外部访问来源，包含协议和非默认端口，末尾不要加斜杠。非回环监听时必须提供 |
+| `RELEASELENS_REPOS` | 允许访问的仓库，用逗号隔开，例如 `sharkdp/bat,cli/cli` |
+| `RELEASELENS_TOKEN` | 可选的服务端令牌。启用后必须配置仓库白名单。通过密钥管理系统在运行时注入 |
+| `RELEASELENS_LOG` | 设为 `1` 时记录请求编号、路由、状态码和耗时 |
+
+使用 `GET /healthz` 检查进程状态，另选已授权的仓库验证上游可用性。更多接口、失败处理和回滚步骤见[部署指南](api/README.md)。
 
 ## 能力边界
 
-- 工具通过 [GitHub REST API](https://docs.github.com/en/rest/releases/releases) 获取两个版本的附件清单。先确认原文件确实存在，再替换文件名中的标签或可识别的版本段。没有版本号的文件名会保留原样。
-- 匹配只表示清单中存在同名文件。工具不会下载、运行或校验安装包，也不保证下载服务可用或运行兼容。
-- 工具会检查常见系统、架构、加速器和打包格式标记。相似名称只作为线索，不会自动替换。未匹配也可能是上游有意调整。
-- 匹配数按原文件名统计。多个旧文件指向同一个新文件时，会另列不同目标文件的数量。GitHub 自动生成的源码压缩包不在统计范围内。
-- 网页只向 GitHub 查询仓库名和版本标签，受 [GitHub API 频率限制](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)约束。分享链接的片段里带有输入参数，请只分享公开内容。页面只在本机保存语言和配色偏好。
+- 工具读取 [GitHub REST API](https://docs.github.com/en/rest/releases/releases) 的上传附件信息，先检查原文件是否存在，再替换可识别的标签或版本段。未识别出版本段时保留原文件名。
+- 匹配只代表目标清单里存在同名文件。体积和 SHA-256 由 GitHub 提供。工具不会下载、运行或独立校验二进制文件，无法保证下载可用性或运行兼容性。
+- 相似候选项会根据常见的操作系统、架构、加速器和打包格式标记进行筛选。请核对发布说明，平台调整和主动下架也可能导致未匹配。
+- 表中每个旧文件占一行，另列新增名称。多个旧文件名可能映射到同一目标。GitHub 自动生成的源码压缩包不在统计范围内。
+- 网页没有统计脚本。分享地址可能包含仓库、标签和文件名，请仅分享公开信息。查询受 [GitHub API 频率限制](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)约束。
 
 ## 开发与反馈
 
-`npm test` 验证核心规则、API、命令行和 Action。`npm run build` 生成 `dist/ReleaseLens.html`。浏览器测试和代码结构见 [贡献指南](CONTRIBUTING.md)。
+`npm test` 验证核心规则、元数据、报告、命令行、Action 和 HTTP 接口。`npm run build` 生成 `dist/ReleaseLens.html`。浏览器和容器测试见[贡献指南](CONTRIBUTING.md)。
 
-遇到误判可以[提交可复现的公开案例](https://github.com/Lance-Gan/ReleaseLens/issues/new/choose)。
-
-[MIT 许可证](LICENSE) · [持续集成](https://github.com/Lance-Gan/ReleaseLens/actions/workflows/ci.yml)
+[提交可复现案例](https://github.com/Lance-Gan/ReleaseLens/issues/new/choose) · [持续集成](https://github.com/Lance-Gan/ReleaseLens/actions/workflows/ci.yml) · [MIT 许可证](LICENSE)

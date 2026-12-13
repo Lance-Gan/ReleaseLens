@@ -1,0 +1,11 @@
+**
+!api/
+!api/openapi.json
+!package.json
+!LICENSE
+!scripts/
+!scripts/serve.js
+!lib/
+!lib/service.js
+!docs/
+!docs/**

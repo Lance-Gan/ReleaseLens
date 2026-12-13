@@ -149,3 +149,47 @@ test('Markdown reports describe which names are inferred and escape untrusted co
 test('unknown demos are rejected, including inherited keys', () => {
   for (const id of ['unknown', '__proto__', 'toString']) assert.throws(() => report.demo(id), { code: 'INVALID_DEMO' });
 });
+
+test('bounded suggestion ranking agrees with a full distance matrix on varied edits', () => {
+  let seed = 214739;
+  const random = (n) => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed % n; };
+  const letter = () => 'abcdefg'[random(7)];
+  const distance = (a, b) => {
+    const score = Array.from({ length: a.length + 1 }, (_, i) =>
+      Array.from({ length: b.length + 1 }, (_, j) => i + j));
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        score[i][j] = Math.min(score[i - 1][j] + 1, score[i][j - 1] + 1,
+          score[i - 1][j - 1] + Number(a[i - 1] !== b[j - 1]));
+      }
+    }
+    return score[a.length][b.length];
+  };
+  for (let trial = 0; trial < 40; trial++) {
+    const prefix = Array.from({ length: 9 + random(40) }, letter);
+    const name = prefix.join('') + '.zip';
+    const alternatives = new Set();
+    for (let r = 0; r < 12; r++) {
+      const variant = [...prefix];
+      const edits = random(12);
+      for (let i = 0; i < edits; i++) {
+        const offset = random(variant.length + 1);
+        if (random(3) === 0) variant.splice(offset, 1);
+        else variant.splice(offset, random(2), letter());
+      }
+      alternatives.add(variant.join('') + '.zip');
+    }
+    alternatives.delete(name);
+    const expected = [...alternatives].map(item => ({ item, cost: distance(name, item) }))
+      .filter(row => row.cost <= Math.max(name.length, row.item.length) * 0.16)
+      .sort((a, b) => a.cost - b.cost || a.item.localeCompare(b.item)).slice(0, 3).map(row => row.item);
+    assert.deepEqual(suggestions(name, alternatives), expected);
+  }
+});
+
+test('candidate variants keep compute backends, symbols and embedded archive formats separate', () => {
+  for (const [a, b] of [['opencl', 'openmp'], ['7z', 'zip'], ['pdb', 'bin'], ['tar.gz', 'tar.xz']]) {
+    const build = part => 'large-application-package-v0.5.0-win64-' + part + '.bundle';
+    assert.deepEqual(suggestions(build(a), [build(b)]), []);
+  }
+});

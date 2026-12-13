@@ -1,5 +1,5 @@
 'use strict';
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,181 +7,418 @@ const { pathToFileURL } = require('node:url');
 const { once } = require('node:events');
 const server = require('../scripts/serve.js');
 const examples = require('../docs/js/examples.js');
+const report = require('../docs/js/report.js');
+const engine = process.env.BROWSER || 'chromium';
+const errors = [];
+const portable = path.resolve(__dirname, '../dist/ReleaseLens.html');
+const example = report.demoInput('bat');
 
 function fixture(release) {
-  return { tag_name: release.tag, assets: release.files.map(name => ({ name, state: 'uploaded' })) };
+  return {
+    tag_name: release.tag, published_at: release.publishedAt,
+    assets: release.files.map(name => ({ name, state: 'uploaded', ...release.info?.[name] })),
+  };
 }
 
 async function accessibility(page) {
-  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
-  return page.evaluate(async () => {
+  if (engine !== 'chromium') return;
+  await page.evaluate(fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'));
+  const violations = await page.evaluate(async () => {
     await document.fonts.ready;
-    await Promise.allSettled(document.getAnimations().map(a => a.finished));
     const result = await window.axe.run(document, {
-      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
     });
     return result.violations.map(v => [v.id, v.nodes.map(n => [n.target.join(' '), n.failureSummary])]);
   });
+  assert.deepEqual(violations, []);
+}
+
+async function view(browser, config = {}) {
+  const page = await browser.newPage({
+    viewport: { width: 1320, height: 960 }, locale: 'en-US', colorScheme: 'light', reducedMotion: 'reduce', ...config,
+  });
+  page.setDefaultTimeout(7000);
+  page.on('pageerror', error => errors.push(String(error.stack || error)));
+  // Isolate test clipboard data from the desktop and support engines without clipboard permissions.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async text => { window.testCopy = text; } },
+  }));
+  return page;
+}
+
+async function download(page, selector) {
+  const pending = page.waitForEvent('download');
+  await page.click(selector);
+  return fs.readFileSync(await (await pending).path(), 'utf8');
+}
+
+async function listen(app) {
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  return 'http://127.0.0.1:' + app.address().port + '/';
+}
+
+async function checkWidth(page, id) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  assert.ok(overflow <= 1, id + ' overflow ' + overflow);
+}
+
+async function dashboard(page, base, calls) {
+  await page.goto(base);
+  await page.waitForSelector('#result:not([hidden])');
+  const ids = await page.locator('[id]').evaluateAll(els => els.map(el => el.id));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(await page.textContent('#project'), 'sharkdp/bat');
+  assert.equal(await page.textContent('.detail-title'), 'Possible rename');
+  assert.equal(await page.textContent('.gain mark'), 'i386');
+  assert.equal(await page.textContent('.lost mark'), 'i686');
+  assert.equal(await page.locator('.asset-row').count(), 10);
+  assert.equal(await page.locator('.detail .gain button[aria-label="Copy target URL"]').count(), 0);
+  assert.ok(await page.locator('img').evaluateAll(imgs => imgs.every(img => img.complete && img.naturalWidth)));
+  await page.click('.detail .hash');
+  assert.equal(await page.evaluate(() => window.testCopy), examples.bat.after.info['bat_0.27.0_i386.deb'].digest.slice(7));
+  await accessibility(page);
+  await page.click('#help');
+  await page.waitForSelector('#guide[open]');
+  await accessibility(page);
+  await page.keyboard.press('Escape');
+  await page.click('[data-group=unmatched]');
+  assert.equal(await page.locator('.asset-row').count(), 3);
+  await page.click('[data-group=added]');
+  await page.click('#refine');
+  await page.selectOption('#cpu', 'x86');
+  assert.equal(await page.locator('.asset-row').count(), 1);
+  assert.match(await page.textContent('#names'), /i386.deb/);
+  await page.keyboard.press('Escape');
+  await page.click('.chip');
+  await page.click('[data-group=matched]');
+  await page.click('#next');
+  assert.match(await page.textContent('#count'), /11–18/);
+  await page.click('#prev');
+  await page.click('[data-sort=name]');
+  assert.equal(await page.locator('th[aria-sort]').getAttribute('aria-sort'), 'ascending');
+  await page.click('[data-sort=name]');
+  assert.equal(await page.locator('th[aria-sort]').getAttribute('aria-sort'), 'descending');
+  await page.check('#select-page');
+  await page.click('#next');
+  await page.check('#names .asset-row:first-child input');
+  assert.equal(await page.textContent('#selected'), '11 selected');
+  await page.click('#copy-selection');
+  assert.equal((await page.evaluate(() => window.testCopy)).split('\n').length, 11);
+  const csv = await download(page, '#save-selection');
+  assert.equal(csv.trim().split('\n').length, 12);
+  await page.click('#clear-selection');
+  assert.ok(await page.isHidden('#bulk'));
+  await page.selectOption('#page-size', '25');
+  assert.equal(await page.locator('.asset-row').count(), 18);
+  await page.keyboard.press('/');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'filter');
+  await page.fill('#filter', 'amd64.deb');
+  assert.equal(await page.locator('.asset-row').count(), 2);
+  await page.locator('#names .expand').first().click();
+  await page.click('#expanded-file .detail-bottom button');
+  assert.equal(await page.textContent('#verdict .detail-title'), 'Filename matches');
+  await page.click('#verdict .gain .icon');
+  assert.match(await page.evaluate(() => window.testCopy), /releases\/download\/v0.27.0\/.*amd64.deb/);
+  const chosen = await page.inputValue('#url');
+  await page.click('#release-mode');
+  assert.equal(await page.inputValue('#filter'), 'amd64.deb');
+  await page.click('#asset-mode');
+  assert.equal(await page.inputValue('#url'), chosen);
+  await page.click('#share');
+  const shared = await page.evaluate(() => window.testCopy);
+  assert.ok(shared.startsWith(base + '#demo=bat&mode=asset&file='));
+  await page.goto(shared);
+  await page.waitForSelector('#verdict .match');
+  assert.equal(await page.inputValue('#url'), chosen);
+  await page.click('#export');
+  await page.click('#report');
+  assert.match(await page.evaluate(() => window.testCopy), /Offline example/);
+  await page.click('#export');
+  const data = JSON.parse(await download(page, '#export-json'));
+  assert.equal(data.offline, true);
+  assert.equal(data.status, 'match');
+  await page.click('#export');
+  assert.match(await download(page, '#export-csv'), /base_name.*target_name/);
+  await page.click('#export');
+  assert.match(await download(page, '#export-md'), /^### ReleaseLens/);
+  await page.click('#export');
+  await page.click('#integrate');
+  await page.waitForSelector('#snippets[open]');
+  assert.match(await page.textContent('#snippet-yaml'), /Lance-Gan\/ReleaseLens@v0\.2\.0/);
+  await page.click('#copy-cli');
+  assert.ok((await page.evaluate(() => window.testCopy)).includes(chosen));
+  await page.keyboard.press('Escape');
+  await page.setInputFiles('#report-file', {
+    name: 'replay.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
+  });
+  await page.waitForFunction(() => document.querySelector('#where').textContent === 'Imported');
+  assert.equal(await page.inputValue('#url'), chosen);
+  await page.click('#share');
+  assert.ok(!(await page.evaluate(() => window.testCopy)).includes('demo='));
+  await page.fill('#filter', 'nothing-matches');
+  assert.ok(await page.isVisible('#no-files'));
+  await page.click('#reset-search');
+  assert.equal(await page.inputValue('#filter'), '');
+  await page.click('[data-demo=localsend]');
+  assert.match(await page.textContent('#overlap'), /8 original filenames point to 4 distinct target files/);
+  await page.click('[data-demo=bat]');
+  await page.click('#release-mode');
+  await page.keyboard.press('j');
+  await page.waitForSelector('#expanded-file');
+  await page.keyboard.press('k');
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isHidden('#expanded-file'));
+  assert.equal(calls.length, 0);
+  console.log('✓ Offline comparisons, sorting, filtering, size, selection, keyboard, hashes, URL safety and exports');
+}
+
+async function live(page, base, calls, stub) {
+  const liveResult = '#where.live';
+  await page.click('#swap');
+  assert.equal(await page.inputValue('#from'), 'v0.27.0');
+  await page.click('#swap');
+  await page.click('[data-pick=to]');
+  await page.waitForSelector('.tag-option:nth-child(3)');
+  await page.fill('#tag-query', 'v0.27');
+  assert.equal(await page.locator('.tag-option').count(), 1);
+  await page.click('.tag-option');
+  assert.equal(await page.inputValue('#to'), 'v0.27.0');
+  assert.ok(calls[0].includes('releases?per_page=30'));
+  await page.click('#run');
+  await page.waitForSelector(liveResult);
+  assert.equal(calls.length, 3);
+  assert.equal(await page.evaluate(() => localStorage.getItem('releaselens.history')), null);
+  await page.click('#asset-mode');
+  await page.click('#release-mode');
+  assert.equal(calls.length, 3);
+  await page.fill('#to', 'latest');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForSelector(liveResult);
+  assert.ok(calls.at(-1).endsWith('/releases/latest'));
+  await page.click('#share');
+  const shared = await page.evaluate(() => window.testCopy);
+  assert.match(shared, /to=v0.27.0/);
+  await page.goto(shared);
+  await page.waitForSelector('#notice:not([hidden])');
+  assert.equal(calls.length, 5);
+  assert.ok(await page.isHidden('#result'));
+  await page.click('#asset-mode');
+  await page.fill('#url', 'https://example.com/file');
+  await page.click('#run');
+  await page.waitForSelector('#notice.error');
+  assert.equal(calls.length, 5);
+  assert.equal(await page.getAttribute('#url', 'aria-invalid'), 'true');
+  await page.click('#clear');
+  await page.fill('#url', example.url);
+  for (const [mode, pattern] of [['missing', /Release not found/], ['rate', /rate limit/]]) {
+    stub.mode = mode;
+    await page.click('#run');
+    await page.waitForSelector('#notice.error');
+    assert.match(await page.textContent('#notice'), pattern);
+  }
+  stub.mode = 'wait';
+  const pending = page.waitForRequest('https://api.github.com/**');
+  await page.click('#run');
+  await pending;
+  await page.click('#notice button');
+  assert.ok(await page.isEnabled('#run'));
+  await page.click('[data-demo=llama]');
+  stub.resume();
+  stub.mode = 'ok';
+  await page.waitForSelector('#verdict .missing');
+  assert.match(await page.textContent('#project'), /llama/);
+  await page.goto(base + '#demo=__proto__');
+  await page.waitForSelector('#notice:not([hidden])');
+  assert.ok(await page.isHidden('#result'));
+  await page.click('#try-example');
+  console.log('✓ Tag search, swaps, latest, pinned links, input errors, 404, 429 and stale-request cancellation');
+}
+
+async function workspace(page, base, calls, stub) {
+  const previous = calls.length;
+  await page.click('#bookmark');
+  assert.equal(await page.getAttribute('#bookmark', 'aria-pressed'), 'true');
+  await page.click('[data-page=saved]');
+  assert.ok(page.url().endsWith('#saved'));
+  await page.goBack();
+  await page.waitForSelector('#compare-page:not([hidden])');
+  await page.goForward();
+  await page.waitForSelector('#library-page:not([hidden])');
+  assert.equal(await page.locator('#records .record').count(), 1);
+  await page.click('#records .record-open');
+  assert.ok(await page.isHidden('#result'));
+  assert.equal(calls.length, previous);
+  await page.click('[data-page=history]');
+  await page.check('#remember-history');
+  await page.click('[data-page=compare]');
+  await page.click('#run');
+  await page.waitForSelector('#where.live');
+  await page.click('[data-page=history]');
+  assert.equal(await page.locator('#records .record').count(), 1);
+  await page.click('#clear-history');
+  await page.click('#confirm-clear');
+  assert.equal(await page.locator('#records .record').count(), 0);
+  await page.click('[data-page=saved]');
+  await page.click('#run-saved');
+  assert.match(await page.inputValue('#manifest'), /v0\.27/);
+  await page.fill('#manifest', 'sharkdp/bat v0.26.1 v0.27.0\ninvalid');
+  await page.click('#batch-run');
+  await page.waitForSelector('#batch-notice.error');
+  assert.match(await page.textContent('#batch-notice'), /Line 2/);
+  assert.equal(calls.length, previous + 2);
+  await page.setInputFiles('#batch-file', {
+    name: 'checks.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('sharkdp/bat v0.26.1 v0.27.0\n' + example.url + ' v0.27.0'),
+  });
+  await page.waitForFunction(() => document.querySelector('#manifest').value.includes('https://'));
+  const manifest = JSON.parse(await download(page, '#manifest-export'));
+  assert.equal(manifest.length, 2);
+  const before = calls.length;
+  await page.click('#batch-run');
+  await page.waitForSelector('#batch-results:not([hidden])');
+  assert.equal(calls.length, before + 2);
+  assert.match(await page.textContent('#batch-summary'), /2 affected/);
+  const artifact = await download(page, '#batch-json');
+  assert.equal(JSON.parse(artifact).items.length, 2);
+  await page.setInputFiles('#report-file', {
+    name: 'batch.json', mimeType: 'application/json', buffer: Buffer.from(artifact),
+  });
+  await page.waitForFunction(() => document.querySelector('#batch-summary').textContent.includes('Imported report'));
+  assert.equal(calls.length, before + 2);
+  await page.click('#batch-copy');
+  assert.match(await page.evaluate(() => window.testCopy), /Batch checks/);
+  await accessibility(page);
+  await page.locator('#batch-rows .record-open').last().click();
+  await page.waitForSelector('#verdict .review');
+  assert.equal(await page.textContent('#where'), 'Imported');
+  assert.equal(calls.length, before + 2);
+  await page.click('[data-page=batch]');
+  stub.mode = 'rate';
+  await page.click('#batch-run');
+  await page.waitForSelector('#batch-results:not([hidden])');
+  assert.equal(calls.length, before + 3);
+  assert.match(await page.textContent('#batch-summary'), /2 incomplete/);
+  assert.match(await page.textContent('#batch-rows'), /Skipped/);
+  stub.mode = 'ok';
+  await page.click('[data-demo=bat]');
+  await page.click('#language');
+  assert.equal(await page.textContent('#verdict .detail-title'), '可能改名');
+  assert.equal(await page.getAttribute('.asset-row:first-child .before', 'data-column'), '原版文件');
+  await page.click('#theme');
+  await page.goto(base);
+  await page.reload();
+  await page.waitForSelector('#result:not([hidden])');
+  assert.equal(await page.getAttribute('html', 'lang'), 'zh-CN');
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
+  assert.equal(await page.textContent('#expanded-file .detail-title'), '可能改名');
+  await accessibility(page);
+  await page.click('#export');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await page.click('#report');
+  await page.waitForSelector('#manual[open]');
+  assert.match(await page.inputValue('#manual-value'), /离线示例/);
+  await page.keyboard.press('Escape');
+  console.log('✓ Saved inputs, opt-in history, batch import, de-duplication, partial errors, clipboard fallback and Chinese dark mode');
+}
+
+async function portableChecks(browser) {
+  assert.ok(fs.readFileSync(portable, 'utf8').includes(fs.readFileSync(path.resolve(__dirname, '../LICENSE'), 'utf8').trim()));
+  let count = 0;
+  for (const [width, locale] of [[320, 'en-US'], [390, 'zh-CN'], [768, 'en-US'], [1024, 'zh-CN'], [1440, 'en-US']]) {
+    const page = await view(browser, { viewport: { width, height: 850 }, locale });
+    const external = [];
+    page.on('request', r => { if (/^https?:/.test(r.url())) external.push(r.url()); });
+    await page.goto(pathToFileURL(portable).href);
+    await page.waitForSelector('#result:not([hidden])');
+    if (width < 600) {
+      await accessibility(page);
+      await page.check('#mini-select');
+      assert.equal(await page.locator('.asset-row.selected').count(), 10);
+      await page.click('#clear-selection');
+      await page.selectOption('#mini-sort', 'name:-1');
+      await checkWidth(page, 'mobile controls');
+    }
+    for (const mode of ['asset', 'release']) {
+      await page.click('#' + mode + '-mode');
+      for (const id of Object.keys(examples)) {
+        if (width <= 960) await page.click('#toggle-nav');
+        await page.click('[data-demo=' + id + ']');
+        await checkWidth(page, width + ' ' + mode + ' ' + id);
+        assert.equal(await page.textContent('#project'), examples[id].repo);
+        assert.equal(await page.locator('#verdict .detail').count(), Number(mode === 'asset'));
+        count++;
+      }
+    }
+    assert.deepEqual(external, []);
+    await page.close();
+  }
+  console.log('✓ Portable HTML, no external requests, ' + count + ' layout/mode/example combinations');
+}
+
+async function hostedChecks(browser) {
+  const api = [];
+  const app = server({ api: true, token: 'unit-test-only', repositories: ['sharkdp/bat'], fetcher(url, opts) {
+    assert.equal(opts.headers.Authorization, 'Bearer unit-test-only');
+    api.push(url);
+    if (url.includes('?per_page')) return Response.json([fixture(examples.bat.before), fixture(examples.bat.after)]);
+    return Response.json(fixture(url.endsWith('/v0.26.1') ? examples.bat.before : examples.bat.after));
+  } });
+  try {
+    const base = await listen(app);
+    const page = await view(browser);
+    const external = [];
+    page.on('request', req => { if (!req.url().startsWith(base)) external.push(req.url()); });
+    await page.goto(base);
+    await page.click('[data-pick=from]');
+    await page.waitForSelector('.tag-option:nth-child(2)');
+    await page.click('.tag-option:first-child');
+    await page.click('#run');
+    await page.waitForSelector('#where.live');
+    assert.equal(await page.textContent('#where'), 'Self-hosted');
+    await page.click('#run');
+    await page.waitForSelector('#where.live');
+    assert.equal(api.length, 3);
+    await page.fill('#repo', 'denied/repo');
+    await page.click('#run');
+    await page.waitForSelector('#notice.error');
+    assert.match(await page.textContent('#notice'), /allowlist/);
+    assert.equal(api.length, 3);
+    assert.deepEqual(external, []);
+    assert.doesNotMatch(await page.content(), /unit-test-only/);
+    await page.close();
+    console.log('✓ End-to-end self-hosted API, cache, picker, restricted repositories and browser isolation');
+  } finally { app.close(); }
 }
 
 async function main() {
   const app = server();
-  const browser = await chromium.launch();
-  const errors = [];
-  const attach = page => {
-    page.setDefaultTimeout(5000);
-    page.on('pageerror', error => errors.push(String(error)));
-  };
+  const browser = await playwright[engine].launch();
   try {
-    app.listen(0, '127.0.0.1');
-    await once(app, 'listening');
-    const base = 'http://127.0.0.1:' + app.address().port + '/';
-    const page = await browser.newPage({ viewport: { width: 1280, height: 920 }, locale: 'en-US', colorScheme: 'light' });
-    attach(page);
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-    const calls = [];
-    let behavior = 'ok';
-    let delayed;
+    console.log(engine, browser.version());
+    const base = await listen(app);
+    const page = await view(browser);
+    const calls = [], stub = { mode: 'ok' };
     await page.route('https://api.github.com/**', async route => {
       const endpoint = route.request().url();
       calls.push(endpoint);
+      if (stub.mode === 'missing') return route.fulfill({ status: 404, json: {} });
+      if (stub.mode === 'rate') return route.fulfill({ status: 429, json: {} });
+      if (stub.mode === 'wait') await new Promise(resolve => { stub.resume = resolve; });
+      if (endpoint.includes('?per_page')) {
+        return route.fulfill({ json: [fixture(examples.bat.before), fixture(examples.bat.after)] });
+      }
       const release = endpoint.endsWith('/v0.26.1') ? examples.bat.before : examples.bat.after;
-      if (behavior === 'missing') return route.fulfill({ status: 404, json: {} });
-      if (behavior === 'rate') return route.fulfill({ status: 429, json: {} });
-      if (behavior === 'wait') await new Promise(resolve => { delayed = resolve; });
       return route.fulfill({ json: fixture(release) });
     });
-    await page.goto(base);
-    await page.waitForSelector('#result:not([hidden])');
-    const ids = await page.locator('[id]').evaluateAll(els => els.map(el => el.id));
-    assert.equal(new Set(ids).size, ids.length, 'Page IDs must be unique');
-    assert.equal(await page.textContent('#verdict-heading'), 'Possible rename');
-    assert.equal(await page.textContent('#highlight .gain mark'), 'i386');
-    assert.equal(await page.textContent('#highlight .lost mark'), 'i686');
-    assert.ok(await page.locator('img').evaluateAll(imgs => imgs.every(img => img.complete && img.naturalWidth)));
-    assert.deepEqual(await accessibility(page), []);
-    console.log('✓ Desktop loading, inline diffs, artwork and WCAG checks');
-
-    await page.click('#help');
-    assert.ok(await page.isVisible('#guide'));
-    await page.keyboard.press('Escape');
-    await page.click('#release-mode');
-    assert.equal(await page.inputValue('#repo'), 'sharkdp/bat');
-    assert.equal(await page.locator('#names li').count(), 3);
-    await page.click('#filters button:nth-child(3)');
-    assert.equal(await page.locator('#names li').count(), 8);
-    await page.click('#next');
-    assert.match(await page.textContent('#count'), /9–16/);
-    await page.click('#prev');
-    await page.fill('#filter', 'amd64.deb');
-    assert.ok((await page.locator('#names li').count()) > 0);
-    await page.click('#names li:first-child button');
-    assert.equal(await page.textContent('#verdict-heading'), 'Filename matches');
-    const chosen = await page.inputValue('#url');
-    await page.click('#release-mode');
-    await page.click('#asset-mode');
-    assert.equal(await page.inputValue('#url'), chosen);
-    assert.equal(await page.textContent('#verdict-heading'), 'Filename matches');
-    await page.click('#share');
-    const link = await page.evaluate(() => navigator.clipboard.readText());
-    assert.ok(link.startsWith(base + '#demo=bat&mode=asset&file='));
-    await page.goto(link);
-    await page.waitForSelector('.verdict.match');
-    await page.click('#report');
-    const markdown = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(markdown, /Offline example/);
-    const downloaded = page.waitForEvent('download');
-    await page.click('#export');
-    const download = await downloaded;
-    const data = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
-    assert.equal(data.offline, true);
-    assert.equal(data.status, 'match');
-    await page.fill('#filter', 'ZZZ-not-present');
-    assert.ok(await page.isVisible('.no-items'));
-    await page.click('[data-demo=localsend]');
-    assert.match(await page.textContent('#overlap'), /8 original names map to 4/);
-    assert.equal(calls.length, 0);
-    console.log('✓ Offline examples, modes, filtering, pagination, reuse, clipboard and JSON');
-
-    await page.click('[data-demo=bat]');
-    await page.click('#run');
-    await page.waitForSelector('#where.live');
-    assert.equal(calls.length, 2);
-    await page.click('#release-mode');
-    assert.equal(calls.length, 2);
-    await page.fill('#to', 'latest');
-    await page.click('#run');
-    await page.waitForSelector('#where.live');
-    assert.ok(calls.at(-1).endsWith('/releases/latest'));
-    await page.click('#share');
-    const shared = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(shared, /to=v0.27.0/);
-    await page.goto(shared);
-    await page.waitForSelector('#notice:not([hidden])');
-    assert.equal(calls.length, 4);
-    assert.ok(await page.isHidden('#result'));
-    await page.click('#asset-mode');
-    await page.fill('#url', 'https://example.com/file');
-    await page.click('#run');
-    await page.waitForSelector('#notice.error');
-    assert.equal(calls.length, 4);
-    await page.click('#clear');
-    await page.fill('#url', 'https://github.com/sharkdp/bat/releases/download/v0.26.1/bat_0.26.1_i686.deb');
-    behavior = 'missing';
-    await page.click('#run');
-    await page.waitForSelector('#notice.error');
-    assert.match(await page.textContent('#notice'), /Release not found/);
-    behavior = 'rate';
-    await page.click('#run');
-    await page.waitForSelector('#notice.error');
-    assert.match(await page.textContent('#notice'), /rate limit/);
-    behavior = 'wait';
-    const pending = page.waitForRequest('https://api.github.com/**');
-    await page.click('#run');
-    await pending;
-    await page.click('#notice button');
-    assert.ok(await page.isEnabled('#run'));
-    await page.click('[data-demo=llama]');
-    delayed();
-    await page.waitForSelector('.verdict.missing');
-    assert.match(await page.textContent('#project'), /llama/);
-    console.log('✓ Live request simulation, latest, shared-link consent, invalid input, 404, 429 and cancellation');
-
-    await page.click('#language');
-    await page.click('#theme');
-    await page.goto(base);
-    await page.reload();
-    await page.waitForSelector('#result:not([hidden])');
-    assert.equal(await page.getAttribute('html', 'lang'), 'zh-CN');
-    assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
-    assert.equal(await page.textContent('#verdict-heading'), '文件可能改名了');
-    assert.deepEqual(await accessibility(page), []);
+    await dashboard(page, base, calls);
+    await live(page, base, calls, stub);
+    await workspace(page, base, calls, stub);
     await page.close();
-    console.log('✓ Locale and theme persistence, Chinese dark mode WCAG checks');
-
-    const portablePath = path.resolve(__dirname, '../dist/ReleaseLens.html');
-    assert.ok(fs.readFileSync(portablePath, 'utf8').includes(fs.readFileSync(path.resolve(__dirname, '../LICENSE'), 'utf8').trim()));
-    const portable = pathToFileURL(portablePath).href;
-    for (const [width, locale] of [[320, 'en-US'], [390, 'zh-CN'], [768, 'en-US'], [1440, 'zh-CN']]) {
-      const view = await browser.newPage({ viewport: { width, height: 850 }, locale });
-      attach(view);
-      const external = [];
-      view.on('request', request => { if (/^https?:/.test(request.url())) external.push(request.url()); });
-      await view.goto(portable);
-      await view.waitForSelector('#result:not([hidden])');
-      for (const mode of ['asset', 'release']) {
-        await view.click('#' + mode + '-mode');
-        for (const name of Object.keys(examples)) {
-          await view.click('[data-demo=' + name + ']');
-          const overflow = await view.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-          assert.ok(overflow <= 1, `${width}px ${mode} ${name} horizontal overflow ${overflow}`);
-        }
-      }
-      assert.deepEqual(external, []);
-      await view.close();
-    }
-    console.log('✓ Portable file runs offline, 40 viewport/mode/demo combinations');
+    await portableChecks(browser);
+    await hostedChecks(browser);
     assert.deepEqual(errors, []);
+    if (engine === 'chromium') console.log('✓ Automated WCAG 2.0, 2.1 and 2.2 A/AA rule checks');
   } finally {
     app.close();
     await browser.close();

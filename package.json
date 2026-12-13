@@ -1,8 +1,8 @@
 {
   "name": "@lance-gan/releaselens",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Preview GitHub release asset URL upgrades and catch filename changes before a version bump.",
+  "description": "Compare GitHub release assets and catch filename changes in the browser, CLI, CI and a self-hosted API.",
   "type": "commonjs",
   "author": "Lance-Gan",
   "license": "MIT",
@@ -18,6 +18,7 @@
     "test": "node --test tests/*.test.js",
     "build": "node scripts/build.js",
     "test:browser": "node tests/browser.js",
+    "test:container": "sh scripts/smoke-container.sh",
     "demo": "node bin/releaselens.js demo lazygit"
   },
   "devDependencies": {

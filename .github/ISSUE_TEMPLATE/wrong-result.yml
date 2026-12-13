@@ -11,6 +11,9 @@ body:
       label: Where did you check?
       options:
         - Website
+        - Self-hosted server
+        - Batch or saved checks
+        - Imported report
         - Portable HTML
         - CLI
         - GitHub Action

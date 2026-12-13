@@ -34,11 +34,11 @@
   const quote = name => '`' + name.replaceAll('`', '%60') + '`';
   const url = href => href.replaceAll('(', '%28').replaceAll(')', '%29');
 
-  function markdown(result, { lang = 'en', offline = false, limit = 30 } = {}) {
+  function markdown(result, { lang = 'en', offline = false, imported = false, limit = 30 } = {}) {
     const t = copy[lang] || copy.en;
     const { status, repo, before, after, counts, selection, candidates, rows, added } = result;
     const lines = [
-      `### ReleaseLens · ${t[status]}${offline ? ' (' + t.demo + ')' : ''}`,
+      `### ReleaseLens · ${t[status]}${imported ? (lang === 'zh' ? ' (本地报告)' : ' (imported report)') : offline ? ' (' + t.demo + ')' : ''}`,
       '',
       `${quote(repo)} · [${quote(before.tag)}](${url(before.url)}) → [${quote(after.tag)}](${url(after.url)})`,
       '',
@@ -68,6 +68,15 @@
   }
 
   const errors = {
+    INVALID_REPORT: ['Open a ReleaseLens JSON report up to 16 MiB.', '请选择 16 MiB 以内的 ReleaseLens JSON 报告。'],
+    INCOMPLETE_REPORT: ['No result in report. Run this check again.', '报告中无有效结果，请重新运行。'],
+    INVALID_MANIFEST: ['Enter a list of checks or a JSON array of checks.', '请输入检查清单或 JSON 数组。'],
+    BATCH_LIMIT: ['Run between 1 and 25 checks at a time.', '每批支持 1 至 25 条检查。'],
+    INVALID_PAGE: ['Page number is out of range.', '页码超出范围。'],
+    SKIPPED: ['Skipped after a rate limit or authentication error.', '因限流或认证失败，已跳过后续请求。'],
+    REPO_DENIED: ['This repository is outside the server allowlist.', '此仓库不在服务器允许的范围内。'],
+    BUSY: ['The server is busy. Retry shortly.', '服务器繁忙，请稍后重试。'],
+    INVALID_REQUEST: ['Check the request and try again.', '请求格式不正确，请核对后重试。'],
     INVALID_REPO: ['Enter owner/repo or a GitHub repository URL.', '请填写 owner/repo 或 GitHub 仓库地址。'],
     INVALID_URL: ['Paste a fixed GitHub release asset URL without a query or fragment.', '请粘贴固定版本的 GitHub 附件直链，去掉查询参数和片段。'],
     FLOATING_URL: ['The old URL must use a fixed tag. Use latest in the target field instead.', '原链接需要固定版本。目标版本可以填写 latest。'],
@@ -99,8 +108,39 @@
       const time = new Date(Number(error.detail) * 1000).toLocaleTimeString(lang);
       message += choice ? ` 重置时间 ${time}` : ` Resets at ${time}`;
     }
+    if (error.line) message = (choice ? '第 ' + error.line + ' 行 · ' : 'Line ' + error.line + ' · ') + message;
     return message;
   }
 
-  return Object.freeze({ demoInput, demo, markdown, errorMessage });
+  function batch(summary, lang = 'en') {
+    const zh = lang === 'zh';
+    const { total, passed, errors, unmatched, items } = summary;
+    return [
+      '### ReleaseLens · ' + (zh ? '批量检查' : 'Batch checks') + (summary.imported ? (zh ? ' (本地报告)' : ' (imported report)') : ''),
+      '',
+      zh ? [total + ' 项', passed + ' 项通过', unmatched + ' 项需复核', errors + ' 项未完成'].join(' · ') :
+        [total + ' checks', passed + ' passed', unmatched + ' affected', errors + ' incomplete'].join(' · '),
+      '',
+      ...items.map(({ input, result, error }, i) => {
+        const q = engine.normalize(input);
+        const tag = result?.after.tag || q.to;
+        const scope = quote(q.repo) + ' · ' + quote(q.from) + ' → ' + quote(tag) +
+          (q.file ? ' · ' + quote(q.file) : '');
+        return (i + 1) + '. ' + scope + ' · ' + (result ? copy[lang][result.status] : errorMessage(error, lang));
+      }),
+      '', '> ' + copy[lang].note,
+    ].join('\n');
+  }
+
+  // Quote formula-like values even when a spreadsheet trims leading whitespace.
+  function csv(records) {
+    const field = value => {
+      const raw = String(value ?? '');
+      const safe = /^\s*[=+@-]/u.test(raw) ? "'" + raw : raw;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    };
+    return '\uFEFF' + records.map(fields => fields.map(field).join(',')).join('\r\n') + '\r\n';
+  }
+
+  return Object.freeze({ demoInput, demo, markdown, errorMessage, batch, csv });
 });

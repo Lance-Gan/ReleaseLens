@@ -3,8 +3,11 @@ description: Check one GitHub asset URL or compare every filename between two re
 author: Lance-Gan
 branding:
   icon: package
-  color: purple
+  color: blue
 inputs:
+  checks:
+    description: Optional list of up to 25 checks, one per line. Replaces url, repository, from and to.
+    required: false
   url:
     description: A fixed GitHub Release asset URL. Omit in whole-release mode.
     required: false
@@ -26,8 +29,12 @@ inputs:
     description: Optional GitHub token with read access to the target repository.
     required: false
 outputs:
+  affected-checks:
+    description: Number of checks with unmatched filenames in a batch.
+  incomplete-checks:
+    description: Number of failed or skipped checks in a batch.
   status:
-    description: match, review, missing or changed.
+    description: match, review, missing, changed or incomplete.
   resolved-tag:
     description: The exact target tag used for the check.
   missing-count:

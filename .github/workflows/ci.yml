@@ -30,9 +30,15 @@ jobs:
       - run: npm run demo
 
   browser:
-    name: Web and portable HTML
+    name: Web and portable HTML · ${{ matrix.engine }}
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    env:
+      BROWSER: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,9 +47,19 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts --no-fund --no-audit
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install --with-deps "$BROWSER"
       - run: npm run build
       - run: npm run test:browser
+
+  container:
+    name: Read-only container
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh scripts/smoke-container.sh
 
   action:
     name: GitHub Action smoke test
@@ -65,3 +81,18 @@ jobs:
         env:
           RESULT: ${{ steps.check.outputs.status }}
         run: test "$RESULT" = "review"
+      - uses: ./
+        id: batch
+        with:
+          checks: |
+            sharkdp/bat v0.26.1 v0.27.0
+            https://github.com/sharkdp/bat/releases/download/v0.26.1/bat_0.26.1_amd64.deb v0.27.0
+          fail-on-missing: 'false'
+          token: ${{ github.token }}
+      - name: Check that only the full release requires review
+        env:
+          AFFECTED: ${{ steps.batch.outputs['affected-checks'] }}
+          INCOMPLETE: ${{ steps.batch.outputs['incomplete-checks'] }}
+        run: |
+          test "$AFFECTED" = "1"
+          test "$INCOMPLETE" = "0"

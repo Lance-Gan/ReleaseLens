@@ -1,0 +1,4 @@
+# One check per line. The bat Debian package was renamed. The lazygit package still matches.
+https://github.com/sharkdp/bat/releases/download/v0.26.1/bat_0.26.1_i686.deb v0.27.0
+https://github.com/jesseduffield/lazygit/releases/download/v0.67.0/lazygit_0.67.0_darwin_arm64.tar.gz v0.68.0
+sharkdp/bat v0.26.1 v0.27.0

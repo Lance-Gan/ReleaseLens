@@ -2,6 +2,8 @@
 'use strict';
 
 const { parseArgs } = require('node:util');
+const fs = require('node:fs');
+const checks = require('../docs/js/checks.js');
 const { run } = require('../docs/js/github.js');
 const report = require('../docs/js/report.js');
 const { version } = require('../package.json');
@@ -10,20 +12,24 @@ const HELP = `ReleaseLens ${version} · Compare GitHub Release filenames
 
   releaselens check <asset-url> [--to <tag>]
   releaselens diff <owner/repo> --from <tag> [--to <tag>]
+  releaselens batch <manifest-file|-> [--fail-on-missing]
   releaselens demo [bat|llama|localsend|ollama|lazygit] [--all]
 
 Options
   --to <tag>                 Defaults to GitHub's latest release
   --format text|json|md      Output format (default text)
-  --fail-on-missing          In diff mode, exit 1 on unmatched old names
+  --fail-on-missing          In diff/batch mode, exit 1 on unmatched old names
   --all                      Show all files in an offline demo
   --help, --version
 
 Examples
   releaselens demo bat
+  releaselens batch checks.txt --format json --fail-on-missing
   releaselens diff sharkdp/bat --from v0.26.1 --to v0.27.0 --format md
   releaselens check https://github.com/sharkdp/bat/releases/download/v0.26.1/bat_0.26.1_i686.deb --to v0.27.0
 
+Each manifest line is "owner/repo from [to]" or "asset-url [to]".
+A JSON array also works. Use - to read from stdin. Limit 25 checks.
 Live checks query api.github.com. Set GITHUB_TOKEN to use authenticated requests.
 0 = matched or advisory diff, 1 = unmatched, 2 = could not check.`;
 
@@ -46,12 +52,18 @@ function parse(argv) {
   const { values, positionals } = parsed;
   if (values.help || values.version || !argv.length) return { info: values.version ? version : HELP };
   const [mode, value] = positionals;
-  if (positionals.length > 2 || !['check', 'diff', 'demo'].includes(mode)) {
-    throw new UsageError('Expected check, diff or demo and one argument.');
+  if (positionals.length > 2 || !['check', 'diff', 'demo', 'batch'].includes(mode)) {
+    throw new UsageError('Expected check, diff, batch or demo and one argument.');
   }
   if (!['text', 'json', 'md'].includes(values.format)) throw new UsageError('Use --format text, json or md.');
   if (mode !== 'demo' && values.all) throw new UsageError('--all only applies to demo.');
   const opts = { format: values.format, strict: values['fail-on-missing'] };
+  if (mode === 'batch') {
+    if (!value || values.from !== undefined || values.to !== undefined) {
+      throw new UsageError('Supply a manifest path or - and put tags in the manifest.');
+    }
+    return { ...opts, manifest: value };
+  }
   if (mode === 'demo') {
     if (values.to !== undefined || values.from !== undefined) throw new UsageError('Demos have fixed tags.');
     return { ...opts, demo: value || 'bat', mode: values.all ? 'release' : 'asset' };
@@ -91,10 +103,31 @@ async function main(argv) {
   try {
     options = parse(argv);
     if (options.info) { console.log(options.info); return 0; }
+    if (options.manifest) {
+      let content;
+      try {
+        const path = options.manifest === '-' ? 0 : options.manifest;
+        if (path && fs.statSync(path).size > 262144) throw new Error();
+        content = fs.readFileSync(path, 'utf8');
+      } catch { throw new UsageError('Cannot read the manifest. Check its path and size.'); }
+      const result = await checks.execute(checks.parse(content), { token: process.env.GITHUB_TOKEN, retry: true });
+      if (options.format === 'json') console.log(JSON.stringify(result, null, 2));
+      else if (options.format === 'md') console.log(report.batch(result));
+      else {
+        for (const [i, row] of result.items.entries()) {
+          const input = row.input;
+          const value = row.error ? (input.repo || input.url) + '  ' + report.errorMessage(row.error) :
+            textReport(row.result, false);
+          console.log('[' + (i + 1) + '] ' + value);
+        }
+        console.log(result.passed + ' passed, ' + result.unmatched + ' affected, ' + result.errors + ' incomplete');
+      }
+      return result.errors ? 2 : options.strict && result.unmatched ? 1 : 0;
+    }
     const offline = Boolean(options.demo);
     const result = offline
       ? report.demo(options.demo, options.mode)
-      : await run(options.input, { token: process.env.GITHUB_TOKEN });
+      : await run(options.input, { token: process.env.GITHUB_TOKEN, retry: true });
     if (options.format === 'json') console.log(JSON.stringify({ offline, ...result }, null, 2));
     else if (options.format === 'md') console.log(report.markdown(result, { offline }));
     else console.log(textReport(result, offline));

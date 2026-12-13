@@ -18,7 +18,7 @@
   const fail = (code, detail) => { throw new CheckError(code, detail); };
   const unsafe = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
   const safeSegment = value => typeof value === 'string' && value.length > 0 &&
-    value !== '.' && value !== '..' && !unsafe.test(value) && !/[\\/]/.test(value);
+    value !== '.' && value !== '..' && !/[\uD800-\uDFFF]/u.test(value) && !unsafe.test(value) && !/[\\/]/.test(value);
 
   function decode(value) {
     try { return decodeURIComponent(value); }
@@ -60,13 +60,18 @@
   }
 
   function normalize(input) {
-    const to = tag(String(input.to ?? '').trim() || 'latest');
+    if (!input || typeof input !== 'object' || Array.isArray(input)) fail('INVALID_MODE');
+    if (input.to != null && typeof input.to !== 'string') fail('INVALID_TAG');
+    const to = tag(input.to?.trim() || 'latest');
     if (input.mode === 'release') {
+      if (typeof input.repo !== 'string') fail('INVALID_REPO');
+      if (typeof input.from !== 'string') fail('INVALID_TAG');
       const repo = repository(input.repo);
       const from = tag(String(input.from ?? '').trim());
       return { mode: 'release', repo, from, to };
     }
     if (input.mode !== 'asset') fail('INVALID_MODE');
+    if (typeof input.url !== 'string') fail('INVALID_URL');
     return { mode: 'asset', ...parseAssetURL(input.url), to };
   }
 
@@ -103,34 +108,52 @@
   const familyNames = new Map(Object.entries({
     x86_64: 'x64', amd64: 'x64', aarch64: 'arm64', arm64v8: 'arm64',
     i386: 'x86', i486: 'x86', i586: 'x86', i686: 'x86', ia32: 'x86',
-    win32: 'windows', win64: 'windows', win: 'windows', darwin: 'macos', osx: 'macos',
+    win: 'windows', darwin: 'macos', osx: 'macos',
   }));
 
   function profile(name) {
+    // win32 can also be a platform label. Do not infer cross-bitness aliases.
     const lower = name.toLowerCase().replace(/x86[-_]?64/g, 'x86_64')
       .replace(/arm[-_]64/g, 'arm64').replace(/arm64-v8a/g, 'arm64');
     const ext = (lower.match(/\.(?:tar\.)?[a-z0-9]+$/) || [''])[0];
     const pieces = lower.replace(/x86_64/g, 'amd64').split(/[^a-z0-9]+/).filter(Boolean);
     const canonical = pieces.map(x => familyNames.get(x) || x);
-    const important = /^(?:x64|x86|arm|arm64|armhf|armel|armv\d\w*|riscv\d+|ppc\w*|s390x|mips\w*|universal|windows|macos|linux|ubuntu|ios|android|freebsd|alpine|musl|glibc|gnu|msvc|amd|rocm|cpu|cuda|cuda\d+|cudart|vulkan|metal|openvino|sycl|jetpack\d*|unsigned|debug|symbols|portable|cli|installer|setup)$/;
+    const important = /^(?:x64|x86|x32|arm|arm64\w*|armhf|armel|armv\d\w*|riscv\d+\w*|sparc\w*|ppc\w*|s390x|mips\w*|loong\w*|wasm\d*|universal\d*|windows|win32|win64|macos|linux|ubuntu|debian|centos|ios|android|freebsd|openbsd|alpine|fedora|opensuse|nixos|void|archlinux|musl|glibc|gnu|msvc|amd|rocm\d*|cpu|gpu|cuda\d*|cudart|cu\d+|vulkan|metal|opencl|openmp|openvino|directml|sycl|nvidia|tensorrt|jetpack\d*|avx\w*|sse\w*|unsigned|signed|debug|symbols|portable|cli|installer|setup|7z|bz2|zst|gz|zip|xz|dmg|tgz|deb|rpm|tar|mac|apk|pdb|wasm|darwin)$/;
     const features = canonical.filter(piece => important.test(piece)).sort();
     const numbers = canonical.filter(piece => /^\d+$/.test(piece));
     return { text: canonical.join('-'), ext, features: features.join(','), numbers: numbers.join(',') };
   }
 
-  function editDistance(a, b) {
+  // Trim shared ends first. A path farther than 'limit' from the diagonal cannot
+  // be an accepted edit sequence. Use two bounded rows even for long filenames.
+  function editDistance(a, b, limit) {
     if (a === b) return 0;
-    const row = Array.from({ length: b.length + 1 }, (_, j) => j);
-    for (let i = 1; i <= a.length; i++) {
-      let diagonal = row[0];
-      row[0] = i;
-      for (let j = 1; j <= b.length; j++) {
-        const top = row[j];
-        row[j] = Math.min(row[j - 1] + 1, top + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1));
-        diagonal = top;
+    let start = 0, endA = a.length, endB = b.length;
+    while (start < endA && start < endB && a[start] === b[start]) start++;
+    while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+    const m = endA - start, n = endB - start;
+    if (!m || !n) return Math.max(m, n);
+    if (Math.abs(m - n) > limit) return limit + 1;
+    let previous = new Uint16Array(n + 1), current = new Uint16Array(n + 1);
+    for (let j = 0; j <= n; j++) previous[j] = j;
+    for (let i = 1; i <= m; i++) {
+      const first = Math.max(1, i - limit);
+      const last = Math.min(n, i + limit);
+      current[0] = i;
+      if (first > 1) current[first - 1] = limit + 1;
+      if (last < n) current[last + 1] = limit + 1;
+      let best = limit + 1;
+      for (let j = first; j <= last; j++) {
+        const cost = a[start + i - 1] === b[start + j - 1] ? 0 : 1;
+        current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+        best = Math.min(best, current[j]);
       }
+      if (best > limit) return limit + 1;
+      const tmp = previous;
+      previous = current;
+      current = tmp;
     }
-    return row[b.length];
+    return previous[n];
   }
 
   function suggestions(expected, added) {
@@ -139,11 +162,12 @@
     const candidates = [];
     for (const name of added) {
       const test = profile(name);
-      if (test.ext !== wanted.ext || test.features !== wanted.features || test.numbers !== wanted.numbers) continue;
+      if (name === expected || test.ext !== wanted.ext || test.features !== wanted.features || test.numbers !== wanted.numbers) continue;
       const longest = Math.max(wanted.text.length, test.text.length);
       if (Math.abs(test.text.length - wanted.text.length) > longest * 0.16) continue;
-      const distance = editDistance(wanted.text, test.text);
-      if (distance <= longest * 0.16) candidates.push({ name, distance });
+      const limit = Math.floor(longest * 0.16);
+      const distance = editDistance(wanted.text, test.text, limit);
+      if (distance <= limit) candidates.push({ name, distance });
     }
     return candidates.sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name))
       .slice(0, 3).map(item => item.name);
@@ -173,9 +197,12 @@
     });
     const missing = rows.filter(row => !row.present);
     const added = target.filter(name => !expected.has(name));
+    // Project a small allowlist. No uploader profiles or arbitrary upstream URLs.
     const describe = release => ({
       tag: release.tag,
       count: release.files.length,
+      ...(release.publishedAt ? { publishedAt: release.publishedAt } : {}),
+      ...(release.info ? { info: release.info } : {}),
       prerelease: Boolean(release.prerelease),
       url: releaseURL(query.repo, release.tag),
     });
