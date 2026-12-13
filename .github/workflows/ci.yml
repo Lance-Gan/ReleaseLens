@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - run: npm run build
+      - run: npm run demo
+
+  browser:
+    name: Web and portable HTML
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-fund --no-audit
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run build
+      - run: npm run test:browser
+
+  action:
+    name: GitHub Action smoke test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+        id: check
+        with:
+          url: https://github.com/sharkdp/bat/releases/download/v0.26.1/bat_0.26.1_i686.deb
+          to: v0.27.0
+          fail-on-missing: 'false'
+          token: ${{ github.token }}
+      - name: Verify the rename was flagged
+        env:
+          RESULT: ${{ steps.check.outputs.status }}
+        run: test "$RESULT" = "review"

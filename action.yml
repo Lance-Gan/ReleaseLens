@@ -1,0 +1,39 @@
+name: ReleaseLens filename check
+description: Check one GitHub asset URL or compare every filename between two releases.
+author: Lance-Gan
+branding:
+  icon: package
+  color: purple
+inputs:
+  url:
+    description: A fixed GitHub Release asset URL. Omit in whole-release mode.
+    required: false
+  repository:
+    description: Source owner/repo for whole-release mode.
+    required: false
+  from:
+    description: Source tag for whole-release mode.
+    required: false
+  to:
+    description: Target release tag or latest.
+    required: false
+    default: latest
+  fail-on-missing:
+    description: Fail if the selected file, or any file in whole-release mode, is unmatched.
+    required: false
+    default: 'true'
+  token:
+    description: Optional GitHub token with read access to the target repository.
+    required: false
+outputs:
+  status:
+    description: match, review, missing or changed.
+  resolved-tag:
+    description: The exact target tag used for the check.
+  missing-count:
+    description: Unmatched old filenames in the whole release.
+  added-count:
+    description: New filenames in the target release.
+runs:
+  using: node24
+  main: lib/action.js

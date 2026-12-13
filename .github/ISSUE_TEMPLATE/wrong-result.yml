@@ -1,0 +1,38 @@
+name: Incorrect result
+description: Report a missing file, confusing suggestion or unexpected match.
+title: "Check result for "
+body:
+  - type: markdown
+    attributes:
+      value: Use public examples only. Remove account information, tokens and personal paths.
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Where did you check?
+      options:
+        - Website
+        - Portable HTML
+        - CLI
+        - GitHub Action
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Public release URL or repository and source tag
+      placeholder: https://github.com/owner/repo/releases/download/v1.0/tool-1.0.zip
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Target tag
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened and what did you expect?
+      description: Include the relevant filenames or paste the Markdown report.
+    validations:
+      required: true
