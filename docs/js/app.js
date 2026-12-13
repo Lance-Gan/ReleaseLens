@@ -37,6 +37,7 @@
     lang: setting('lang', navigator.language.startsWith('zh') ? 'zh' : 'en') === 'zh' ? 'zh' : 'en',
     theme: document.documentElement.dataset.theme || 'light',
     mode: 'asset', demo: null, result: null, task: null, message: null, filter: 'missing', page: 0,
+    selectedFile: null,
   };
   let t = window.LensCopy[state.lang];
   let toastTimer;
@@ -109,6 +110,7 @@
     state.message = key ? { key } : null;
     state.demo = null;
     state.result = null;
+    state.selectedFile = null;
     $('result').hidden = $('inventory').hidden = true;
     $('run').disabled = false;
     $('run').classList.remove('busy');
@@ -148,6 +150,7 @@
     reset();
     state.result = result;
     state.demo = demo;
+    state.selectedFile = result.selection?.name || null;
     state.filter = result.counts.missing ? 'missing' : result.counts.added ? 'added' : 'matched';
     $('filter').value = '';
     state.page = 0;
@@ -162,6 +165,7 @@
 
   function inspect(file, focus = true) {
     const result = core.select(state.result, file);
+    if (file) state.selectedFile = file;
     fill(file === null
       ? { mode: 'release', repo: result.repo, from: result.before.tag, to: result.after.tag }
       : { mode: 'asset', url: core.assetURL(result.repo, result.before.tag, file), to: result.after.tag });
@@ -176,7 +180,14 @@
 
   function switchMode(mode) {
     if (mode === state.mode) return;
-    if (state.result && mode === 'release') return inspect(null, false);
+    if (state.result) {
+      if (mode === 'release') return inspect(null, false);
+      if (state.selectedFile) return inspect(state.selectedFile, false);
+      if (!state.demo) {
+        const rows = state.result.rows;
+        return inspect((rows.find(row => !row.present) || rows[0]).name, false);
+      }
+    }
     if (state.demo) return loadDemo(state.demo, mode);
     if (mode === 'release') {
       try {
@@ -382,6 +393,7 @@
   $('lookup').addEventListener('submit', event => { event.preventDefault(); submit(); });
   $('lookup').addEventListener('input', event => {
     if (state.demo && ['url', 'repo'].includes(event.target.id)) $('to').value = '';
+    if (state.demo && event.target.id === 'repo') $('from').value = '';
     reset('ready');
   });
   $('clear').addEventListener('click', () => {

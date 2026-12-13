@@ -5,7 +5,9 @@ const path = require('node:path');
 const input = path.resolve(__dirname, '../docs');
 const dest = path.resolve(__dirname, '../dist');
 const read = file => fs.readFileSync(path.join(input, file), 'utf8');
+const license = read('../LICENSE').trim();
 const html = read('index.html')
+  .replace('<!doctype html>', () => '<!doctype html>\n<!--\n' + license + '\n-->')
   .replace('<link rel="stylesheet" href="style.css">', () => '<style>\n' + read('style.css') + '</style>')
   .replace(/(href|src)="(img\/[a-z0-9]+\.svg)"/g, (_, attr, file) =>
     attr + '="data:image/svg+xml;base64,' + Buffer.from(read(file)).toString('base64') + '"')

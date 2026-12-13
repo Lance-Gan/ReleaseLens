@@ -77,6 +77,11 @@ async function main() {
     assert.ok((await page.locator('#names li').count()) > 0);
     await page.click('#names li:first-child button');
     assert.equal(await page.textContent('#verdict-heading'), 'Filename matches');
+    const chosen = await page.inputValue('#url');
+    await page.click('#release-mode');
+    await page.click('#asset-mode');
+    assert.equal(await page.inputValue('#url'), chosen);
+    assert.equal(await page.textContent('#verdict-heading'), 'Filename matches');
     await page.click('#share');
     const link = await page.evaluate(() => navigator.clipboard.readText());
     assert.ok(link.startsWith(base + '#demo=bat&mode=asset&file='));
@@ -154,7 +159,9 @@ async function main() {
     await page.close();
     console.log('✓ Locale and theme persistence, Chinese dark mode WCAG checks');
 
-    const portable = pathToFileURL(path.resolve(__dirname, '../dist/ReleaseLens.html')).href;
+    const portablePath = path.resolve(__dirname, '../dist/ReleaseLens.html');
+    assert.ok(fs.readFileSync(portablePath, 'utf8').includes(fs.readFileSync(path.resolve(__dirname, '../LICENSE'), 'utf8').trim()));
+    const portable = pathToFileURL(portablePath).href;
     for (const [width, locale] of [[320, 'en-US'], [390, 'zh-CN'], [768, 'en-US'], [1440, 'zh-CN']]) {
       const view = await browser.newPage({ viewport: { width, height: 850 }, locale });
       attach(view);

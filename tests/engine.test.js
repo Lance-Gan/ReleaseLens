@@ -44,6 +44,7 @@ test('handles tags with and without a v, slashed tags and build metadata', () =>
   const cases = [
     ['v1.2.3', 'v2.0.0', 'app-v1.2.3.zip', 'app-v2.0.0.zip'],
     ['v1.2.3', 'v2.0.0', 'app_1.2.3_x64.zip', 'app_2.0.0_x64.zip'],
+    ['1.2.3', '2.0.0', 'app-v1.2.3-linux.zip', 'app-v2.0.0-linux.zip'],
     ['b9351', 'b9352', 'llama-b9351-cpu-x64.zip', 'llama-b9352-cpu-x64.zip'],
     ['tool/v1.0.0', 'tool/v1.0.1', 'tool-v1.0.0.tgz', 'tool-v1.0.1.tgz'],
     ['@pack/cli@0.2.1', '@pack/cli@0.2.2', 'cli-0.2.1.zip', 'cli-0.2.2.zip'],

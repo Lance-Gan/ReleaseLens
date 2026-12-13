@@ -87,7 +87,7 @@
     const b = semantic.exec(to);
     if (a && b) {
       replacements.set(a[2], b[2]);
-      if (a[1] && from !== 'v' + a[2]) replacements.set('v' + a[2], 'v' + b[2]);
+      if (from !== 'v' + a[2]) replacements.set('v' + a[2], 'v' + b[2]);
     }
     // A 1.2 tag must not rewrite 11.2 or 1.2.3. Keep literal names without a version.
     const alternatives = [...replacements.keys()].filter(k => /\d/.test(k))
