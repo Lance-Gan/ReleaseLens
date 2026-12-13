@@ -11,9 +11,9 @@
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-An install script used `bat_0.26.1_i686.deb`. Updating just the version produces `bat_0.27.0_i686.deb`, but [bat v0.27.0](https://github.com/sharkdp/bat/releases/tag/v0.27.0) changed the Debian architecture name to `i386`. ReleaseLens flags the mismatch and points to the new filename for review.
+An install script uses `bat_0.26.1_i686.deb`. Change the version and you get `bat_0.27.0_i686.deb`, a name absent from [bat v0.27.0](https://github.com/sharkdp/bat/releases/tag/v0.27.0). The release lists `bat_0.27.0_i386.deb`. ReleaseLens highlights the two CPU labels for review. The filenames alone cannot tell you whether these packages are interchangeable.
 
-[![ReleaseLens comparing the expected i686 package with the newly named i386 package](media/preview.png)](https://lance-gan.github.io/ReleaseLens/#demo=bat)
+[![ReleaseLens comparing the expected i686 package with the unconfirmed i386 candidate](media/preview.png)](https://lance-gan.github.io/ReleaseLens/#demo=bat&mode=release)
 
 ## Try a real case
 
@@ -21,7 +21,7 @@ The five examples use local snapshots of public release metadata from December 1
 
 | Example | What changed | Source |
 | --- | --- | --- |
-| [bat](https://lance-gan.github.io/ReleaseLens/#demo=bat) | A Debian package changed names. | [v0.27.0](https://github.com/sharkdp/bat/releases/tag/v0.27.0) |
+| [bat](https://lance-gan.github.io/ReleaseLens/#demo=bat&mode=release) | An expected `i686` package is absent. An `i386` package is listed. | [v0.27.0](https://github.com/sharkdp/bat/releases/tag/v0.27.0) |
 | [llama.cpp](https://lance-gan.github.io/ReleaseLens/#demo=llama) | Windows CUDA libraries were present, but the CPU build was absent. | [Issue #23771](https://github.com/ggml-org/llama.cpp/issues/23771) |
 | [LocalSend](https://lance-gan.github.io/ReleaseLens/#demo=localsend) | A mobile-only hotfix skipped Windows. | [v1.18.1](https://github.com/localsend/localsend/releases/tag/v1.18.1) |
 | [Ollama](https://lance-gan.github.io/ReleaseLens/#demo=ollama) | JetPack 5 support ended. | [v0.40.18](https://github.com/ollama/ollama/releases/tag/v0.40.18) |
@@ -29,15 +29,17 @@ The five examples use local snapshots of public release metadata from December 1
 
 ## Review a release
 
-1. [Open the workspace](https://lance-gan.github.io/ReleaseLens/). Enter a GitHub repository like `sharkdp/bat`. Browse release tags or enter them directly. Leave the target blank for GitHub's latest release.
-2. Choose **Asset URL** to check a single install link. Use `https://github.com/owner/repo/releases/download/tag/filename` without a query or fragment.
-3. Filter by status, platform, architecture or file type. Search for multiple words. Expand a row to see the expected and actual names. Only a confirmed target or a newly listed asset has a copyable download link. Review candidates manually.
-4. **Export** gives you a Markdown summary, JSON, CSV and a ready-to-copy CLI command or GitHub Actions step. Select rows across pages to export a subset as CSV. Changing filters or sort clears selection.
-5. Use **Open JSON report** to re-evaluate a saved result offline, including a CLI batch report. The app rebuilds the comparison from the supplied inventory. It cannot verify the provenance of the file. Shared links contain the pinned inputs and never trigger an automatic live query.
+1. [Open a comparison](https://lance-gan.github.io/ReleaseLens/#demo=bat&mode=release). Edit the repository and two tags, or select **URL** and enter a GitHub release download URL without a query or fragment. An empty target resolves to GitHub's latest release. Start a live check when ready.
+2. **Read the paths.** Top endpoints are original files, bottom endpoints are targets. A line means the projected name exists. A cross marks an absent name and a plus marks an addition. Select a count to filter or a path to locate a file. On large releases, selecting a group filters by status.
+3. **Inspect a file.** Compare the original, projected and candidate names. Copy a target URL from an exact match or an added file. Select a SHA-256 value to compare it with a pasted hash or a local file up to 64 MiB. Supported browsers compute the digest locally. Nothing is uploaded.
+4. **Track the review.** Search, filter, or switch to paired filenames. Press `V` to mark a file viewed for this comparison. The viewed flag has no effect on the result. Select rows across pages for a CSV subset. Changing the filters or sort clears the selection.
+5. **Export** a report or copy the CLI command or GitHub Actions step. **Open JSON report** recalculates a saved comparison or batch from the supplied inventory offline. Verify its source separately. Share links contain pinned inputs and never trigger an automatic query.
 
-The sidebar keeps saved checks on this device. History is off by default. If enabled it retains the inputs from your last 20 successful individual live checks. Calendar dates use UTC. Preferences, saved checks and history depend on browser storage.
+In **Batch checks**, preview the parsed list and fix invalid lines before starting. If you cancel a running batch, completed checks stay available for review.
 
-Press `/` to search, `J` or `K` to inspect adjacent files, `Esc` to collapse, `Ctrl/⌘ + Enter` to run and `?` for the guide.
+Saved inputs live in this browser. History is off by default. If enabled it retains the inputs from the last 20 successful individual live checks. Calendar dates use UTC.
+
+Press `/` to search, `J` or `K` to inspect adjacent files, `Esc` to collapse, `Ctrl/⌘ + Enter` to run and `?` for the guide. On the diagram, use `←` or `→` to move and `Enter` to select. To disable single-key shortcuts, open the guide.
 
 ## CLI
 
@@ -78,7 +80,7 @@ Add this step before installing a tool. Select **Export → Use in CI or CLI** t
 
 ```yaml
 - name: Check the upstream archive name
-  uses: Lance-Gan/ReleaseLens@v0.2.0
+  uses: Lance-Gan/ReleaseLens@v0.3.0
   with:
     url: https://github.com/jesseduffield/lazygit/releases/download/v0.67.0/lazygit_0.67.0_darwin_arm64.tar.gz
     to: v0.68.0
@@ -89,7 +91,7 @@ To compare a full release, use `repository: owner/repo` and `from: v1.0.0` in pl
 
 ```yaml
 - name: Report release changes
-  uses: Lance-Gan/ReleaseLens@v0.2.0
+  uses: Lance-Gan/ReleaseLens@v0.3.0
   with:
     checks: |
       sharkdp/bat v0.26.1 v0.27.0
@@ -116,13 +118,15 @@ The self-hosted service provides [OpenAPI 3.1](api/openapi.json), health checks,
 ## What a match means
 
 - ReleaseLens reads [GitHub release metadata](https://docs.github.com/en/rest/releases/releases), checks that the original file exists and substitutes recognizable tag or version tokens in the filename. Names without a recognizable version are kept unchanged.
-- The result concerns uploaded filenames only. It does not establish download availability, integrity or runtime compatibility. Sizes and SHA-256 values are reported by GitHub. No binary is fetched or executed.
+- The result concerns uploaded filenames only. It does not establish download availability, integrity or runtime compatibility. GitHub supplies sizes and SHA-256 values where available. A local hash match establishes agreement with the displayed digest only. No binary is fetched or executed.
 - Candidate suggestions are constrained by common platform, architecture, accelerator and packaging markers. Names can be misleading. Verify the upstream release notes before changing an install command.
-- The table includes one entry per original file plus new names. Multiple old names can map to the same target. GitHub-generated source archives are excluded.
+- The list includes one entry per original file plus new names. Multiple old names can map to the same target. GitHub-generated source archives are excluded.
 - The app has no analytics. Share links contain repository, tags and sometimes filenames. Only share public inputs. [GitHub rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) apply.
 
 ## Development
 
-`npm test` covers comparison rules, metadata, reports, CLI, Action and HTTP behavior. `npm run build` creates `dist/ReleaseLens.html`. See [Contributing](CONTRIBUTING.md) for the three browser engines and the container smoke test.
+`npm run typecheck` checks the comparison engine, filename tokens and connection model. `npm test` covers comparison rules, metadata, reports, CLI, Action and HTTP behavior. `npm run build` creates `dist/ReleaseLens.html`. See [Contributing](CONTRIBUTING.md) for the three browser engines and the container smoke test.
+
+See [the design notes](DESIGN.md) for the visual rules and interaction model. [IBM Plex fonts](docs/fonts/README.md) are bundled under the SIL Open Font License 1.1.
 
 [Report a reproducible case](https://github.com/Lance-Gan/ReleaseLens/issues/new/choose) · [CI](https://github.com/Lance-Gan/ReleaseLens/actions/workflows/ci.yml) · [MIT license](LICENSE)

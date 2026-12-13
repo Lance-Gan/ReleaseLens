@@ -11,9 +11,9 @@
   <a href="README.md">English</a>
 </p>
 
-脚本里原先写着 `bat_0.26.1_i686.deb`。如果只把版本号改成 `0.27.0`，下载地址就会指向一个不存在的文件。[bat v0.27.0](https://github.com/sharkdp/bat/releases/tag/v0.27.0) 把 Debian 的架构名改成了 `i386`。ReleaseLens 会标出不匹配的名称，并列出相似的新文件供人工核对。
+脚本使用了 `bat_0.26.1_i686.deb`。只替换版本号会得到 `bat_0.27.0_i686.deb`，但 [bat v0.27.0](https://github.com/sharkdp/bat/releases/tag/v0.27.0) 的附件清单里没有这个名称。ReleaseLens 会标出另一个文件 `bat_0.27.0_i386.deb`，供你核对两处架构标记。仅凭文件名无法确认两者能否互换。
 
-[![ReleaseLens 对比 bat 的 i686 预期文件和 i386 候选文件](media/preview.zh-CN.png)](https://lance-gan.github.io/ReleaseLens/#demo=bat)
+[![ReleaseLens 对比 bat 的 i686 预期文件和 i386 候选文件](media/preview.zh-CN.png)](https://lance-gan.github.io/ReleaseLens/#demo=bat&mode=release)
 
 ## 用真实案例试一下
 
@@ -21,7 +21,7 @@
 
 | 示例 | 变化 | 核对依据 |
 | --- | --- | --- |
-| [bat](https://lance-gan.github.io/ReleaseLens/#demo=bat) | Debian 包更名 | [v0.27.0](https://github.com/sharkdp/bat/releases/tag/v0.27.0) |
+| [bat](https://lance-gan.github.io/ReleaseLens/#demo=bat&mode=release) | 缺少预期的 `i686` 包，另有 `i386` 包可供核对 | [v0.27.0](https://github.com/sharkdp/bat/releases/tag/v0.27.0) |
 | [llama.cpp](https://lance-gan.github.io/ReleaseLens/#demo=llama) | 有 Windows CUDA 运行库，但缺少 CPU 主程序包 | [问题记录 #23771](https://github.com/ggml-org/llama.cpp/issues/23771) |
 | [LocalSend](https://lance-gan.github.io/ReleaseLens/#demo=localsend) | 移动端专属修复版没有 Windows 安装包 | [v1.18.1](https://github.com/localsend/localsend/releases/tag/v1.18.1) |
 | [Ollama](https://lance-gan.github.io/ReleaseLens/#demo=ollama) | 移除 JetPack 5 支持 | [v0.40.18](https://github.com/ollama/ollama/releases/tag/v0.40.18) |
@@ -29,15 +29,17 @@
 
 ## 操作流程
 
-1. 打开[在线工作区](https://lance-gan.github.io/ReleaseLens/)，填入仓库名，例如 `sharkdp/bat`。可以用下拉菜单查找版本，也可以直接输入完整标签。目标留空时采用 GitHub 指定的最新正式版。
-2. 只想查一条脚本里的链接时，切换到「单个链接」。格式为 `https://github.com/owner/repo/releases/download/标签/文件名`，请去掉查询参数和片段。
-3. 按匹配状态、系统、架构和文件类型筛选。展开文件行就能看到预期名称、实际名称或候选文件。匹配和新增的文件可以复制下载链接，候选项需要手动核对。
-4. 点击「导出」即可复制 Markdown、下载 JSON 或 CSV，也可以生成对应的命令行和 GitHub Actions 步骤。支持跨页勾选后只导出部分行。改变筛选和排序会清空勾选。
-5. 使用「打开 JSON 报告」离线复查以前的导出结果，包括 CLI 批量报告。工具会用报告中的清单重新计算，无法证明报告来源真实。分享链接只带固定版本的查询参数，需要接收方主动确认后才会联网。
+1. 打开[版本对比](https://lance-gan.github.io/ReleaseLens/#demo=bat&mode=release)，直接改写仓库和两个版本标签，或切换到「链接」，输入不带查询参数和片段的 GitHub 发布附件下载地址。目标留空时采用 GitHub 指定的最新正式版。确认后点击「联网检查」。
+2. **读图定位**。上排是原版附件，下排是目标版附件。预期文件名精确命中才连线，叉号表示缺失，加号表示新增。点数字可筛选，点连线可定位到文件。清单较大时会合并显示，点击一组连线可按状态筛选。
+3. **核对文件**。查看原文件名、预期名称和候选文件的差异。匹配和新增的文件可以复制下载地址。点击 SHA-256，粘贴已有摘要，或在支持本地计算的浏览器里选择不超过 64 MiB 的文件。文件不会上传。
+4. **记录进度**。支持多词搜索、组合筛选和并排查看两版文件名。按 `V` 标记已查看，只在当前对比中生效，不改变检查结果。可跨页勾选后导出部分行的 CSV，改变筛选和排序时会清空勾选。
+5. **导出与复查**。下载报告，或复制命令行和 GitHub Actions 步骤。通过「打开 JSON 报告」离线复查单次或批量结果，工具会根据提供的清单重新计算，报告来源仍需自行核实。分享地址仅含固定版本的查询参数，打开时不会自动发起检查。
 
-收藏保存在本机。历史记录默认关闭，开启后最多保留最近 20 次成功完成的单次联网检查参数。使用无痕模式或清空浏览器存储可能会丢失这些数据。日期按 UTC 显示。
+「批量检查」会先预览清单，提示需要修正的行。运行中取消，可以继续查看已完成的结果。
 
-按 `/` 搜索文件，`J` 和 `K` 查看相邻项，`Esc` 收起详情，`Ctrl/⌘ + Enter` 开始检查，`?` 打开指南。
+保存的查询留在本机浏览器。历史记录默认关闭，开启后最多保留最近 20 次成功完成的单次联网检查参数。日期按 UTC 显示。
+
+按 `/` 搜索，`J` 或 `K` 查看相邻文件，`Esc` 收起详情，`Ctrl/⌘ + Enter` 开始检查，`?` 打开指南。在关系图上可以用左右方向键移动，按回车确认。可以在指南里关闭单键快捷操作。
 
 ## 命令行
 
@@ -78,7 +80,7 @@ node bin/releaselens.js demo llama --all --format json
 
 ```yaml
 - name: 检查上游安装包名称
-  uses: Lance-Gan/ReleaseLens@v0.2.0
+  uses: Lance-Gan/ReleaseLens@v0.3.0
   with:
     url: https://github.com/jesseduffield/lazygit/releases/download/v0.67.0/lazygit_0.67.0_darwin_arm64.tar.gz
     to: v0.68.0
@@ -89,7 +91,7 @@ node bin/releaselens.js demo llama --all --format json
 
 ```yaml
 - name: 生成多个依赖的升级报告
-  uses: Lance-Gan/ReleaseLens@v0.2.0
+  uses: Lance-Gan/ReleaseLens@v0.3.0
   with:
     checks: |
       sharkdp/bat v0.26.1 v0.27.0
@@ -109,9 +111,9 @@ node bin/releaselens.js demo llama --all --format json
 如需让团队通过自己的后端查询，可在项目根目录运行 `npm start`，然后访问 [127.0.0.1:4173](http://127.0.0.1:4173)。也可以使用 Docker。
 
 ```sh
-docker build -t releaselens:0.2.0 .
+docker build -t releaselens:0.3.0 .
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
-  -p 127.0.0.1:4173:4173 releaselens:0.2.0
+  -p 127.0.0.1:4173:4173 releaselens:0.3.0
 ```
 
 自托管服务提供[接口规范](api/openapi.json)、健康检查、请求编号、仓库白名单和可选的结构化日志。版本元数据在进程内最多缓存 60 秒。可访问 [OpenAPI 文档](http://127.0.0.1:4173/api/v1/openapi.json) 或直接调用接口。
@@ -138,13 +140,15 @@ curl -fsS http://127.0.0.1:4173/api/v1/compare \
 ## 能力边界
 
 - 工具读取 [GitHub REST API](https://docs.github.com/en/rest/releases/releases) 的上传附件信息，先检查原文件是否存在，再替换可识别的标签或版本段。未识别出版本段时保留原文件名。
-- 匹配只代表目标清单里存在同名文件。体积和 SHA-256 由 GitHub 提供。工具不会下载、运行或独立校验二进制文件，无法保证下载可用性或运行兼容性。
+- 匹配只代表目标清单里存在同名文件。体积和 SHA-256 由 GitHub 提供。本地摘要相符仅说明它和显示的值一致。工具不会下载或运行附件，无法保证来源可信、下载可用或运行兼容。
 - 相似候选项会根据常见的操作系统、架构、加速器和打包格式标记进行筛选。请核对发布说明，平台调整和主动下架也可能导致未匹配。
-- 表中每个旧文件占一行，另列新增名称。多个旧文件名可能映射到同一目标。GitHub 自动生成的源码压缩包不在统计范围内。
+- 列表中每个旧文件占一行，另列新增名称。多个旧文件名可能映射到同一目标。GitHub 自动生成的源码压缩包不在统计范围内。
 - 网页没有统计脚本。分享地址可能包含仓库、标签和文件名，请仅分享公开信息。查询受 [GitHub API 频率限制](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)约束。
 
 ## 开发与反馈
 
-`npm test` 验证核心规则、元数据、报告、命令行、Action 和 HTTP 接口。`npm run build` 生成 `dist/ReleaseLens.html`。浏览器和容器测试见[贡献指南](CONTRIBUTING.md)。
+`npm run typecheck` 检查对比引擎、文件名分段和连线模型的类型。`npm test` 验证核心规则、元数据、报告、命令行、Action 和 HTTP 接口。`npm run build` 生成 `dist/ReleaseLens.html`。浏览器和容器测试见[贡献指南](CONTRIBUTING.md)。
+
+[设计说明](DESIGN.md)记录了视觉规则和交互方式。内置的 [IBM Plex 字体](docs/fonts/README.md)采用 SIL Open Font License 1.1。
 
 [提交可复现案例](https://github.com/Lance-Gan/ReleaseLens/issues/new/choose) · [持续集成](https://github.com/Lance-Gan/ReleaseLens/actions/workflows/ci.yml) · [MIT 许可证](LICENSE)

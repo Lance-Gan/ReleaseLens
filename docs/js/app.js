@@ -25,22 +25,35 @@
   function menu() {
     const compare = state.page === 'compare';
     const active = compare && state.result;
-    $('context').textContent = t(state.page);
     for (const el of $$('[data-page]')) {
       if (el.dataset.page === state.page) el.setAttribute('aria-current', 'page');
       else el.removeAttribute('aria-current');
     }
-    for (const el of $$('[data-demo]')) el.setAttribute('aria-pressed', String(compare && el.dataset.demo === state.example));
+    for (const el of $$('[data-demo]')) el.setAttribute('aria-pressed', String(compare && !state.draft && el.dataset.demo === state.example));
     const count = flow.list('saved').length;
     $('saved-count').textContent = count;
     $('saved-count').hidden = !count;
-    $('trail').hidden = $('where').hidden = $('tools').hidden = !active;
+    $('where').hidden = $('tools').hidden = !active;
+    $('compare-page').classList.toggle('has-result', !!active);
+    $('releases').removeAttribute('href');
+    $('releases').title = t('repo');
+    $('compare-page').classList.toggle('is-previous', !!state.draft);
+    $('run').querySelector('span').textContent = t(active && !state.draft ? 'refresh' : state.mode === 'asset' ? 'check' : 'run');
     if (active) {
       const { repo } = active;
       $('project').textContent = repo;
       $('project').href = 'https://github.com/' + repo + '/releases';
+      const inlineProject = state.mode === 'release' && !state.draft;
+      $('project').hidden = inlineProject;
+      if (inlineProject) {
+        $('releases').href = $('project').href;
+        $('releases').title = repo + ' · GitHub Releases';
+      }
+      $('stamp').hidden = !inlineProject || !state.example;
+      $('stamp').textContent = state.example ? '2026-12-13' : '';
       $('where').textContent = t(state.imported ? 'imported' : state.example ? 'example' : flow.hosted ? 'service' : 'live');
-      $('where').classList.toggle('live', !state.example && !state.imported);
+      $('where').classList.toggle('live', !state.draft && !state.example && !state.imported);
+      if (state.draft) $('where').textContent = t('previous') + ' · ' + $('where').textContent;
       const marked = flow.has(checks.pinned(active));
       $('bookmark').setAttribute('aria-pressed', String(marked));
       $('bookmark').querySelector('span').textContent = t(marked ? 'saved' : 'save');
@@ -63,14 +76,14 @@
   let restoring = false;
   function route(push = false) {
     if (restoring) return;
-    const hash = state.page === 'compare' && state.example ? new URL(shareURL()).hash : '#' + state.page;
+    const hash = state.page === 'compare' && state.example && !state.draft ? new URL(shareURL()).hash : '#' + state.page;
     if (hash === location.hash || (hash === '#compare' && !location.hash && !push)) return;
     try { history[push ? 'pushState' : 'replaceState'](null, '', hash); }
     catch { /* File browsers may restrict history updates. */ }
   }
 
   function navigate(page) {
-    if (page !== 'compare' && state.task) clear('cancelled');
+    if (page !== 'compare' && state.task) cancel();
     if (page !== 'batch' && batch.task) batch.cancel();
     state.page = page;
     route(true);
@@ -81,6 +94,7 @@
     $('library-page').hidden = !['saved', 'history'].includes(page);
     menu();
     if (!$('library-page').hidden) library();
+    if (page === 'batch') batch.render();
     $('main').focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
@@ -110,35 +124,81 @@
     setMode(input.mode);
   }
 
+  function measureQuery() {
+    for (const id of ['repo', 'from', 'to']) {
+      const width = Array.from($(id).value).reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 2 : 1), 0);
+      $(id + '-field').style.setProperty('--chars', Math.max(7, width));
+    }
+  }
+
   function refreshMessage() {
+    measureQuery();
     const container = $('notice');
     container.replaceChildren();
     const msg = state.notice;
     container.hidden = !msg;
     $('waiting').hidden = Boolean(state.result || state.task);
+    $('lookup').setAttribute('aria-busy', String(!!state.task));
+    $('run').disabled = Boolean(state.task);
+    $('clear').hidden = !$('url').value;
     if (!msg) return;
     container.classList.toggle('error', !!msg.error);
-    const text = msg.error ? report.errorMessage(msg.error, ui.lang) : t(msg.key);
-    container.append(icon(msg.error ? 'alert' : 'info'), node('span', '', text));
-    if (state.task) container.append(button('secondary push', t('cancel'), null, () => clear('cancelled')));
-    if (msg.retry) container.append(button('secondary push', t('retry'), null, submit));
+    container.classList.toggle('pending', !!state.task);
+    let text = msg.error ? report.errorMessage(msg.error, ui.lang) : t(msg.key);
+    if (state.draft && msg.key !== 'draft') text += ' ' + t('pendingNote');
+    const actions = node('div', 'notice-actions push');
+    if (state.task) actions.append(button('secondary', t('cancel'), null, cancel));
+    if (msg.retry) actions.append(button('secondary', t('retry'), null, submit));
+    if (state.draft && !state.task) actions.append(button('subtle', t('revert'), 'back', revert));
+    container.append(icon(state.task ? 'refresh' : msg.error ? 'alert' : 'info'), node('span', '', text), actions);
   }
 
-  function clear(key) {
+  function stopTask() {
     state.task?.abort();
     state.task = null;
-    state.result = null;
-    state.imported = false;
-    state.example = state.file = null;
-    state.notice = key ? { key } : null;
-    $('result').hidden = true;
-    $('lookup').setAttribute('aria-busy', 'false');
-    $('run').disabled = false;
-    $('clear').hidden = !$('url').value;
     for (const el of $$('#lookup input')) {
       el.removeAttribute('aria-invalid');
       el.removeAttribute('aria-describedby');
     }
+  }
+
+  function cancel() {
+    stopTask();
+    state.notice = { key: 'cancelled' };
+    refreshMessage();
+    $('run').focus({ preventScroll: true });
+  }
+
+  function revert() {
+    if (!state.result) return;
+    stopTask();
+    state.draft = false;
+    state.notice = null;
+    fill(checks.pinned(state.result));
+    refreshMessage();
+    menu();
+    route();
+    $('run').focus({ preventScroll: true });
+  }
+
+  // The editor is independent of the last completed result. A stale response
+  // can neither overwrite a new request nor relabel an earlier comparison.
+  function draft(key) {
+    stopTask();
+    state.draft = Boolean(state.result);
+    state.notice = state.draft ? { key: 'draft' } : key ? { key } : null;
+    refreshMessage();
+    menu();
+    route();
+  }
+
+  function clear(key) {
+    stopTask();
+    state.result = null;
+    state.draft = state.imported = false;
+    state.example = state.file = null;
+    state.notice = key ? { key } : null;
+    $('result').hidden = true;
     refreshMessage();
     menu();
   }
@@ -149,17 +209,16 @@
   }
 
   function edited(id) {
-    if (state.example && ['repo', 'url'].includes(id)) {
+    if (state.example && !state.draft && ['repo', 'url'].includes(id)) {
       $('to').value = '';
       if (id === 'repo') $('from').value = '';
     }
-    clear();
-    route();
+    draft();
   }
 
   function failure(error, focus) {
-    clear();
-    state.notice = { error, retry: ['NETWORK', 'TIMEOUT', 'HTTP_ERROR', 'IN_PROGRESS', 'BUSY'].includes(error.code) };
+    stopTask();
+    state.notice = { error, retry: ['NETWORK', 'TIMEOUT', 'HTTP_ERROR', 'IN_PROGRESS', 'BUSY', 'RATE_LIMIT'].includes(error.code) };
     refreshMessage();
     let field = focus;
     if (!field && error.code === 'INVALID_TAG') {
@@ -188,6 +247,7 @@
     $('overlap').hidden = !notes.length;
     $('overlap').textContent = notes.join(' ');
     $('total-files').textContent = t('refs', before.count, after.count);
+    $('result-announcement').textContent = t('mapped', counts.missing, counts.added, counts.matched);
     for (const [id, release] of [['source-tag', before], ['target-tag', after]]) {
       $(id).textContent = release.tag;
       $(id).href = release.url;
@@ -206,7 +266,7 @@
     fill(checks.pinned(result));
     refreshMessage();
     header();
-    table.start(result, example, state.file);
+    table.start(result, example, state.file, imported);
   }
 
   function demo(id, mode = state.mode, file = '') {
@@ -220,6 +280,7 @@
     if (file) state.file = file;
     state.result = core.select(state.result, file);
     fill(checks.pinned(state.result));
+    measureQuery();
     header();
     table.switchScope(state.result);
     route();
@@ -228,8 +289,10 @@
 
   function switchMode(mode) {
     if (state.mode === mode) return;
-    if (state.result) {
+    if (state.result && !state.draft && !state.task) {
       const rows = state.result.rows;
+      const current = table.rows.find(r => r.id === table.open);
+      if (current?.name) state.file = current.name;
       return inspect(mode === 'release' ? null : state.file || (rows.find(row => !row.present) || rows[0]).name);
     }
     const input = { mode, to: $('to').value };
@@ -239,15 +302,14 @@
         Object.assign(input, { repo, from });
       } catch { /* A malformed asset URL cannot prefill a release. */ }
     }
-    prepare(input);
-    route();
+    fill(input);
+    draft();
   }
 
   async function submit() {
     if (state.task) return;
     const input = read();
-    clear();
-    route();
+    draft();
     const controller = state.task = new AbortController();
     state.notice = { key: 'loading' };
     $('run').disabled = true;
@@ -269,8 +331,7 @@
     if (!next || next === 'latest' || old === 'latest') return toast(t('latestSwap'));
     $('from').value = next;
     $('to').value = old;
-    clear('ready');
-    route();
+    draft('ready');
   }
 
   function shareURL() {
@@ -309,12 +370,24 @@
     navigate('compare');
   }
 
+  function shortcuts(enabled) {
+    $('single-keys').checked = enabled;
+    document.querySelector('.search kbd').hidden = !enabled;
+  }
+  shortcuts(ui.read('shortcuts', 'on') !== 'off');
+  $('single-keys').onchange = e => {
+    shortcuts(e.target.checked);
+    ui.write('shortcuts', e.target.checked ? 'on' : 'off');
+  };
+
   function keyboard(e) {
-    if ($$('dialog[open]').length) return;
+    if ($$('dialog[open]').length || e.isComposing) return;
     if (e.key === 'Escape') {
       if (ui.closeMenus(true)) return;
-      if (document.body.classList.contains('drawer')) return $('close-nav').click();
-      if (state.page === 'compare' && state.result && e.target !== $('filter')) table.collapse();
+      if (state.page !== 'compare') return;
+      if (state.task) return cancel();
+      if (state.draft && e.target.closest('#lookup')) return revert();
+      if (state.result && !e.target.closest('input,textarea,select')) table.collapse();
       return;
     }
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -323,11 +396,12 @@
       if (state.page === 'batch' && !batch.task) batch.start();
       return;
     }
-    if (e.altKey || e.metaKey || e.ctrlKey || e.target.closest('input:not([type=checkbox]),select,textarea,.popup') ||
-        document.body.classList.contains('drawer')) return;
+    if (!$('single-keys').checked || e.altKey || e.metaKey || e.ctrlKey ||
+        e.target.closest('input:not([type=checkbox]),select,textarea,.popup')) return;
     if (e.key === '?') { e.preventDefault(); $('guide').showModal(); }
     if (state.page !== 'compare' || !state.result) return;
     if (e.key === '/') { e.preventDefault(); $('filter').focus(); }
+    if (e.key === 'v' && !e.repeat) { e.preventDefault(); table.toggleRead(); }
     if (['j', 'k'].includes(e.key)) { e.preventDefault(); table.step(e.key === 'j' ? 1 : -1); }
   }
 
@@ -396,11 +470,13 @@
     } catch (err) { failure(err, state.mode === 'release' ? 'repo' : 'url'); }
   };
   for (const [id, item] of Object.entries(demos)) {
-    const btn = button('demo', '', 'repo', () => demo(id));
+    const btn = button('demo', '', null, () => demo(id));
     btn.dataset.demo = id;
     btn.title = item.repo + ' · ' + item.before.tag + ' → ' + item.after.tag;
     const name = ({ localsend: 'LocalSend', ollama: 'Ollama' })[id] || item.repo.split('/')[1];
-    btn.append(node('span', '', name));
+    const hint = node('span', 'muted');
+    hint.dataset.t = 'sample' + id[0].toUpperCase() + id.slice(1);
+    btn.append(node('strong', '', name), hint);
     $('examples').append(btn);
   }
   window.addEventListener('keydown', keyboard);

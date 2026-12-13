@@ -6,21 +6,24 @@
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="Compare GitHub release assets, find missing filenames and investigate renames before updating install scripts. Works in the browser, CLI and CI.">
   <title>ReleaseLens · GitHub release comparisons</title>
-  <link rel="icon" href="img/mark.svg" type="image/svg+xml">
-  <script src="js/theme.js"></script>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="js/engine.js"></script>
-  <script defer src="js/examples.js"></script>
-  <script defer src="js/github.js"></script>
-  <script defer src="js/checks.js"></script>
-  <script defer src="js/report.js"></script>
-  <script defer src="js/artifacts.js"></script>
-  <script defer src="js/inventory.js"></script>
-  <script defer src="js/i18n.js"></script>
-  <script defer src="js/ui.js"></script>
-  <script defer src="js/table.js"></script>
-  <script defer src="js/workflow.js"></script>
-  <script defer src="js/app.js"></script>
+  <link rel="icon" href="img/mark.svg?v=0.3.0" type="image/svg+xml">
+  <script src="js/theme.js?v=0.3.0"></script>
+  <link rel="stylesheet" href="style.css?v=0.3.0">
+  <script defer src="js/engine.js?v=0.3.0"></script>
+  <script defer src="js/examples.js?v=0.3.0"></script>
+  <script defer src="js/github.js?v=0.3.0"></script>
+  <script defer src="js/checks.js?v=0.3.0"></script>
+  <script defer src="js/report.js?v=0.3.0"></script>
+  <script defer src="js/artifacts.js?v=0.3.0"></script>
+  <script defer src="js/evidence.js?v=0.3.0"></script>
+  <script defer src="js/inventory.js?v=0.3.0"></script>
+  <script defer src="js/i18n.js?v=0.3.0"></script>
+  <script defer src="js/ui.js?v=0.3.0"></script>
+  <script defer src="js/inspector.js?v=0.3.0"></script>
+  <script defer src="js/map.js?v=0.3.0"></script>
+  <script defer src="js/table.js?v=0.3.0"></script>
+  <script defer src="js/workflow.js?v=0.3.0"></script>
+  <script defer src="js/app.js?v=0.3.0"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -73,49 +76,84 @@
     <symbol id="ic-checkring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
     <symbol id="ic-remove" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12h7"/></symbol>
     <symbol id="ic-add" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12h7m-3.5-3.5v7"/></symbol>
+    <symbol id="ic-unmatched" viewBox="0 0 24 24"><circle cx="4.5" cy="12" r="2.5"/><path d="M7 12h6m2.5-3.5 7 7m0-7-7 7"/></symbol>
+    <symbol id="ic-added" viewBox="0 0 24 24"><path d="M2 12h7m-3.5-3.5v7M9 12h8"/><circle cx="19.5" cy="12" r="2.5"/></symbol>
+    <symbol id="ic-matched" viewBox="0 0 24 24"><circle cx="4.5" cy="12" r="2.5"/><path d="M7 12h10"/><circle cx="19.5" cy="12" r="2.5"/></symbol>
+    <symbol id="ic-lens" viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M8 12h8"/></symbol>
+    <symbol id="ic-open" viewBox="0 0 24 24"><path d="M2 18V5h7l2 3h10v3M2 19l3-8h17l-3 8Z"/></symbol>
+    <symbol id="ic-question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4v.4M12 16.7v.1"/></symbol>
+    <symbol id="ic-audit" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   </svg>
   <a href="#main" class="skip" id="skip" data-t="skip">Skip to content</a>
-  <div class="shell">
-    <div id="scrim" hidden></div>
-    <aside id="sidebar">
-      <div class="brand-row">
-        <button id="home" class="brand"><img src="img/mark.svg" width="28" height="28" alt="">ReleaseLens</button>
-        <button class="icon" data-label="close" id="close-nav"><svg aria-hidden="true"><use href="#ic-close"/></svg></button>
+  <header class="masthead">
+    <div class="frame">
+      <button id="home" class="brand"><img src="img/mark.svg?v=0.3.0" width="30" height="30" alt="">ReleaseLens</button>
+      <div class="navigation pop-anchor">
+        <button class="icon" id="toggle-nav" aria-controls="nav-list" aria-expanded="false" data-label="toggleNav"><svg aria-hidden="true"><use href="#ic-menu"/></svg></button>
+        <nav class="nav-main" id="nav-list" data-label="workspace">
+          <button data-page="compare" aria-current="page"><span data-t="compare"></span></button>
+          <button data-page="batch"><span data-t="batch"></span></button>
+          <button data-page="saved"><span data-t="saved"></span> <span id="saved-count" hidden></span></button>
+          <button data-page="history"><span data-t="history"></span></button>
+          <button id="open-report"><svg aria-hidden="true"><use href="#ic-open"/></svg> <span data-t="openReport"></span></button>
+        </nav>
       </div>
-      <nav class="nav-main">
-        <div class="nav-label" data-t="workspace"></div>
-        <button data-page="compare" aria-current="page"><svg aria-hidden="true"><use href="#ic-branch"/></svg> <span data-t="compare"></span></button>
-        <button data-page="batch"><svg aria-hidden="true"><use href="#ic-batch"/></svg> <span data-t="batch"></span></button>
-        <button data-page="saved"><svg aria-hidden="true"><use href="#ic-star"/></svg> <span data-t="saved"></span> <span class="push count" id="saved-count" hidden></span></button>
-        <button data-page="history"><svg aria-hidden="true"><use href="#ic-clock"/></svg> <span data-t="history"></span></button>
-        <div class="nav-label nav-examples"><span data-t="examples"></span> <button id="example-info" class="icon" data-label="offlineInfo"><svg aria-hidden="true"><use href="#ic-info"/></svg></button></div>
-        <div id="examples"></div>
-      </nav>
-      <div class="nav-bottom">
-        <button id="open-report"><svg aria-hidden="true"><use href="#ic-file"/></svg> <span data-t="openReport"></span></button>
-        <input type="file" id="report-file" accept=".json,application/json" hidden>
-        <button id="help"><svg aria-hidden="true"><use href="#ic-book"/></svg> <span data-t="guide"></span> <kbd class="push">?</kbd></button>
-        <a href="https://github.com/Lance-Gan/ReleaseLens" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#ic-github"/></svg> GitHub <span class="push"><svg aria-hidden="true"><use href="#ic-external"/></svg></span></a>
-        <div class="preferences">
-          <a class="version" href="https://github.com/Lance-Gan/ReleaseLens/releases/tag/v0.2.0" rel="noopener noreferrer" target="_blank">v0.2.0</a>
-          <button class="icon" id="theme"><svg aria-hidden="true"><use href="#ic-moon"/></svg></button>
-          <button class="language" id="language"><svg aria-hidden="true"><use href="#ic-globe"/></svg> <span>中文</span></button>
+      <input type="file" id="report-file" accept=".json,application/json" hidden>
+      <div class="samples pop-anchor">
+        <button id="choose-demo" aria-controls="demo-list" aria-expanded="false"><span data-t="examples"></span> <svg aria-hidden="true"><use href="#ic-down"/></svg></button>
+        <div class="popup" id="demo-list" hidden>
+          <div class="demo-help"><span data-t="sampleTitle"></span> <button class="icon" id="example-info" data-label="offlineInfo"><svg aria-hidden="true"><use href="#ic-info"/></svg></button></div>
+          <div id="examples"></div>
         </div>
       </div>
-    </aside>
-    <div class="workspace" id="workspace">
-      <header>
-        <div class="crumb">
-          <button class="icon" data-label="toggleNav" id="toggle-nav"><svg aria-hidden="true"><use href="#ic-side"/></svg><svg aria-hidden="true"><use href="#ic-menu"/></svg></button><img id="compact-logo" src="img/mark.svg" width="22" height="22" alt="ReleaseLens"><span class="vline"></span>
-          <span id="context" data-t="compare"></span>
-          <span class="trail" id="trail" hidden><svg aria-hidden="true"><use href="#ic-forward"/></svg> <a id="project" target="_blank" rel="noopener noreferrer"></a></span>
-          <span id="where" class="source-status" hidden></span>
+      <div class="prefs push">
+        <a class="icon" href="https://github.com/Lance-Gan/ReleaseLens" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub"><svg aria-hidden="true"><use href="#ic-github"/></svg></a>
+        <button class="icon" id="help" data-label="guide"><svg aria-hidden="true"><use href="#ic-question"/></svg></button>
+        <button class="icon" id="theme"><svg aria-hidden="true"><use href="#ic-moon"/></svg></button>
+        <button id="language"><span>中文</span></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <noscript>Enable JavaScript to compare assets. 请开启 JavaScript 后再试。</noscript>
+    <section id="compare-page">
+      <h1 class="sr-only" id="heading" data-t="title">Compare releases</h1>
+      <div class="frame command">
+        <div class="modes" role="group" data-label="mode">
+          <button id="release-mode" aria-pressed="true" data-label="releaseMode"><svg aria-hidden="true"><use href="#ic-layers"/></svg> <span data-t="versions"></span></button>
+          <button id="asset-mode" aria-pressed="false" data-label="urlMode"><svg aria-hidden="true"><use href="#ic-link"/></svg> <span data-t="linkMode"></span></button>
         </div>
+        <form id="lookup" class="query" novalidate>
+          <div id="repo-field" class="repo-control">
+            <label for="repo" data-t="repo"></label>
+            <div class="control"><a id="releases" target="_blank" rel="noopener noreferrer" data-label="repo"><svg aria-hidden="true"><use href="#ic-repo"/></svg></a><input id="repo" dir="ltr" maxlength="280" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="owner/repo"></div>
+          </div>
+          <div id="url-field" hidden class="repo-control">
+            <label for="url" data-t="asset"></label>
+            <div class="control"><svg aria-hidden="true"><use href="#ic-link"/></svg> <input id="url" type="url" dir="ltr" maxlength="2048" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://github.com/owner/repo/releases/download/v1.0/app.zip">
+              <button type="button" class="icon" id="clear" data-label="clear"><svg aria-hidden="true"><use href="#ic-close"/></svg></button>
+            </div>
+          </div>
+          <div id="from-field">
+            <label for="from" data-t="from"></label>
+            <div class="control mono"><input id="from" dir="ltr" maxlength="256" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="v1.0.0">
+              <button type="button" class="icon" data-pick="from" data-label="pickFrom"><svg aria-hidden="true"><use href="#ic-down"/></svg></button>
+            </div>
+          </div>
+          <button class="icon" id="swap" data-label="swap" type="button"><svg aria-hidden="true"><use href="#ic-arrow"/></svg></button>
+          <div id="to-field">
+            <label for="to" data-t="to"></label>
+            <div class="control mono"><input id="to" dir="ltr" maxlength="256" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="latest">
+              <button type="button" class="icon" data-pick="to" data-label="pickTo"><svg aria-hidden="true"><use href="#ic-down"/></svg></button>
+            </div>
+          </div>
+          <button id="run" class="primary" type="submit"><svg aria-hidden="true"><use href="#ic-refresh"/></svg> <span data-t="run"></span></button>
+        </form>
         <div class="tools" id="tools" hidden>
-          <button class="subtle" id="bookmark"><svg aria-hidden="true"><use href="#ic-star"/></svg> <span data-t="save"></span></button>
-          <button class="subtle" id="share" data-label="share"><svg aria-hidden="true"><use href="#ic-share-icon"/></svg> <span data-t="share"></span></button>
+          <button class="icon" id="bookmark"><svg aria-hidden="true"><use href="#ic-star"/></svg> <span class="sr-only" data-t="save"></span></button>
+          <button class="icon" id="share" data-label="share"><svg aria-hidden="true"><use href="#ic-share-icon"/></svg></button>
           <div class="pop-anchor">
-            <button class="secondary" id="export" aria-controls="export-list" aria-expanded="false" data-label="export"><svg aria-hidden="true"><use href="#ic-save"/></svg> <span data-t="export"></span> <svg aria-hidden="true"><use href="#ic-down"/></svg></button>
+            <button id="export" aria-controls="export-list" aria-expanded="false" data-label="export"><svg aria-hidden="true"><use href="#ic-save"/></svg> <span data-t="export"></span> <svg aria-hidden="true"><use href="#ic-down"/></svg></button>
             <div class="popup menu" id="export-list" hidden>
               <button id="integrate"><svg aria-hidden="true"><use href="#ic-prompt"/></svg> <span data-t="integrate"></span></button>
               <button id="report"><svg aria-hidden="true"><use href="#ic-copy"/></svg> <span data-t="copyReport"></span></button>
@@ -125,73 +163,60 @@
             </div>
           </div>
         </div>
-      </header>
-      <main id="main" tabindex="-1">
-        <noscript>Enable JavaScript to compare assets. 请开启 JavaScript 后再试。</noscript>
-        <section id="compare-page">
-          <div class="page-title">
-            <h1 id="heading" data-t="title">Compare releases</h1>
-            <div class="segments" role="group" data-label="mode">
-              <button id="release-mode" aria-pressed="true"><svg aria-hidden="true"><use href="#ic-layers"/></svg> <span data-t="releaseMode"></span></button>
-              <button id="asset-mode" aria-pressed="false"><svg aria-hidden="true"><use href="#ic-link"/></svg> <span data-t="urlMode"></span></button>
-            </div>
-          </div>
-          <form id="lookup" class="query" novalidate>
-            <div id="repo-field" class="repo-control">
-              <label for="repo" data-t="repo"></label>
-              <div class="control"><svg aria-hidden="true"><use href="#ic-github"/></svg> <input id="repo" maxlength="280" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="owner/repo"></div>
-            </div>
-            <div id="url-field" hidden class="repo-control">
-              <label for="url" data-t="asset"></label>
-              <div class="control"><svg aria-hidden="true"><use href="#ic-link"/></svg> <input id="url" type="url" maxlength="2048" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://github.com/owner/repo/releases/download/v1.0/app.zip">
-                <button type="button" class="icon" id="clear" data-label="clear"><svg aria-hidden="true"><use href="#ic-close"/></svg></button>
+      </div>
+      <div class="notice frame" id="notice" role="status" hidden></div>
+      <div id="waiting" class="empty frame" hidden><svg aria-hidden="true"><use href="#ic-branch"/></svg> <h2 data-t="newCompare"></h2><p data-t="newHint"></p>
+        <button class="secondary" id="try-example" data-t="loadExample"></button>
+      </div>
+      <section id="result" data-label="inventory" hidden>
+        <div id="result-announcement" role="status" class="sr-only"></div>
+        <div class="readout">
+          <div class="summary frame">
+            <div class="summary-reading">
+              <div class="source">
+                <span id="where"></span><span id="stamp"></span>
+                <a id="project" target="_blank" rel="noopener noreferrer"></a>
+                <span id="total-files"></span>
               </div>
+              <div id="filters" role="group" data-label="status"></div>
             </div>
-            <div id="from-field">
-              <label for="from" data-t="from"></label>
-              <div class="control mono"><svg aria-hidden="true"><use href="#ic-tag"/></svg> <input id="from" maxlength="256" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="v1.0.0">
-                <button type="button" class="icon" data-pick="from" data-label="pickFrom"><svg aria-hidden="true"><use href="#ic-down"/></svg></button>
-              </div>
-            </div>
-            <button class="icon" id="swap" data-label="swap" type="button"><svg aria-hidden="true"><use href="#ic-swap"/></svg></button>
-            <div id="to-field">
-              <label for="to" data-t="to"></label>
-              <div class="control mono"><svg aria-hidden="true"><use href="#ic-tag"/></svg> <input id="to" maxlength="256" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="latest">
-                <button type="button" class="icon" data-pick="to" data-label="pickTo"><svg aria-hidden="true"><use href="#ic-down"/></svg></button>
-              </div>
-            </div>
-            <button id="run" class="primary" type="submit"><span data-t="run"></span> <svg aria-hidden="true"><use href="#ic-arrow"/></svg></button>
-          </form>
-          <div id="notice" class="notice" role="status" hidden></div>
-          <div class="empty" id="waiting" hidden><svg aria-hidden="true"><use href="#ic-branch"/></svg> <h2 data-t="newCompare"></h2><p data-t="newHint"></p>
-            <button class="secondary" id="try-example"><span data-t="loadExample"></span></button></div>
-          <section id="result" hidden>
-            <div class="section-title">
-              <h2 data-t="inventory"></h2>
-              <div class="refs">
+            <div class="diagram">
+              <div class="axis">
                 <a id="source-tag" target="_blank" rel="noopener noreferrer"></a>
-                <svg aria-hidden="true"><use href="#ic-arrow"/></svg>
                 <a id="target-tag" target="_blank" rel="noopener noreferrer"></a>
               </div>
-              <div class="push small muted" id="total-files"></div>
+              <div class="plot">
+                <button id="map" data-label="mapTitle" type="button" aria-describedby="map-description map-cursor">
+                  <svg id="traces" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+                </button>
+                <span id="map-description" class="sr-only"></span>
+                <span id="map-cursor" role="status" hidden></span>
+              </div>
             </div>
-            <div id="verdict" class="verdict" hidden></div>
-            <div class="status-note" id="overlap" hidden></div>
-            <div id="inventory">
+          </div>
+        </div>
+        <div class="frame workbench">
+          <div class="status-note" id="overlap" hidden></div>
+          <button id="pin" hidden></button>
+          <div class="split" id="review">
+            <section id="inventory" aria-labelledby="inventory-title">
+              <h2 class="sr-only" id="inventory-title" data-t="inventory"></h2>
               <div class="list-actions">
-                <div id="filters" class="tabs" role="group" data-label="status"></div>
-                <div class="search-tools">
-                  <div class="control compact"><svg aria-hidden="true"><use href="#ic-search"/></svg> <input type="search" id="filter" spellcheck="false" autocomplete="off" data-label="search" maxlength="512"><kbd>/</kbd></div>
-                  <div class="pop-anchor">
-                    <button class="secondary compact" id="refine" aria-controls="filter-list" aria-expanded="false"><svg aria-hidden="true"><use href="#ic-filter"/></svg> <span data-t="filter"></span></button>
-                    <div id="filter-list" class="popup" hidden>
-                      <label for="platform" data-t="platform"></label><select id="platform"></select>
-                      <label for="cpu" data-t="cpu"></label><select id="cpu"></select>
-                      <label for="format" data-t="format"></label><select id="format"></select>
-                      <button class="subtle" id="reset-filters" data-t="clearFilters"></button>
-                    </div>
+                <input id="select-page" type="checkbox" data-label="selectPage">
+                <button id="all-group" data-group="all" aria-pressed="true"><span data-t="all"></span> <span id="all-count"></span></button>
+                <div class="control search push"><svg aria-hidden="true"><use href="#ic-search"/></svg> <input type="search" id="filter" spellcheck="false" autocomplete="off" data-label="search" maxlength="512"><kbd>/</kbd></div>
+                <div class="pop-anchor">
+                  <button id="refine" aria-controls="filter-list" aria-expanded="false" data-label="filter"><svg aria-hidden="true"><use href="#ic-filter"/></svg> <span data-t="filter"></span></button>
+                  <div id="filter-list" class="popup" hidden>
+                    <label for="platform" data-t="platform"></label><select id="platform"></select>
+                    <label for="cpu" data-t="cpu"></label><select id="cpu"></select>
+                    <label for="format" data-t="format"></label><select id="format"></select>
+                    <label for="seen" data-t="reading"></label><select id="seen"></select>
+                    <button class="subtle" id="reset-filters" data-t="clearFilters"></button>
                   </div>
                 </div>
+                <div class="sort-choice"><svg aria-hidden="true"><use href="#ic-sort"/></svg> <span id="order-label"></span><select id="sort" data-label="order"></select></div>
+                <button id="pair-view" class="icon" data-label="pairView" aria-pressed="false"><svg aria-hidden="true"><use href="#ic-side"/></svg></button>
               </div>
               <div id="chips" class="chips" hidden></div>
               <div id="bulk" class="bulk" hidden>
@@ -199,72 +224,99 @@
                 <button class="subtle" id="save-selection"><svg aria-hidden="true"><use href="#ic-save"/></svg> CSV</button>
                 <button class="icon push" id="clear-selection" data-label="clearSelection"><svg aria-hidden="true"><use href="#ic-close"/></svg></button>
               </div>
-              <div id="mini-bar">
-                <label><input id="mini-select" type="checkbox"> <span data-t="selectPage"></span></label>
-                <select id="mini-sort" data-label="order"></select>
+              <div id="columns" hidden><span data-t="original"></span><span data-t="targetName"></span></div>
+              <ol id="names" data-label="inventory"></ol>
+              <div id="no-files" class="no-files" hidden><svg aria-hidden="true"><use href="#ic-search"/></svg> <span data-t="noFiles"></span> <button class="secondary" id="reset-search" data-t="clearFilters"></button></div>
+              <div class="pager">
+                <span id="count" role="status"></span>
+                <label class="push" for="page-size" data-t="perPage"></label>
+                <select id="page-size" data-label="perPage"><option>10</option><option>25</option><option>50</option><option>100</option></select>
+                <button class="icon" id="prev" data-label="prev"><svg aria-hidden="true"><use href="#ic-back"/></svg></button>
+                <button class="icon" id="next" data-label="next"><svg aria-hidden="true"><use href="#ic-forward"/></svg></button>
               </div>
-              <div class="grid-wrap">
-                <table id="inventory-table" data-label="inventory">
-                  <thead><tr>
-                    <th scope="col" class="tick"><input id="select-page" type="checkbox" data-label="selectPage"></th>
-                    <th scope="col" class="file-col"><button data-sort="name"><span data-t="original"></span> <svg aria-hidden="true"><use href="#ic-sort"/></svg></button></th>
-                    <th scope="col" class="file-col"><button data-sort="expected"><span data-t="targetName"></span> <svg aria-hidden="true"><use href="#ic-sort"/></svg></button></th>
-                    <th scope="col" class="size-col"><button data-sort="size"><span data-t="delta"></span> <svg aria-hidden="true"><use href="#ic-sort"/></svg></button></th>
-                    <th scope="col" class="state-col"><button data-sort="status"><span data-t="status"></span> <svg aria-hidden="true"><use href="#ic-sort"/></svg></button></th>
-                    <th scope="col" class="more-col"><span class="sr-only" data-t="inspect"></span></th>
-                  </tr></thead>
-                  <tbody id="names"></tbody>
-                </table>
-                <div id="no-files" class="no-files" hidden><svg aria-hidden="true"><use href="#ic-search"/></svg> <span data-t="noFiles"></span> <button class="subtle" id="reset-search" data-t="clearFilters"></button></div>
-                <div class="pager">
-                  <span id="count" role="status"></span>
-                  <label class="push" for="page-size" data-t="perPage"></label>
-                  <select id="page-size" data-label="perPage"><option>10</option><option>25</option><option>50</option><option>100</option></select>
-                  <button class="icon" id="prev" data-label="prev"><svg aria-hidden="true"><use href="#ic-back"/></svg></button>
-                  <button class="icon" id="next" data-label="next"><svg aria-hidden="true"><use href="#ic-forward"/></svg></button>
+            </section>
+            <div id="dock">
+              <section id="inspector" aria-labelledby="inspection-title">
+                <div class="inspect-bar">
+                  <h2 id="inspection-title" data-t="inspection"></h2>
+                  <span id="position" class="push"></span>
+                  <button class="icon" id="file-prev" data-label="filePrev"><svg aria-hidden="true"><use href="#ic-up"/></svg></button>
+                  <button class="icon" id="file-next" data-label="fileNext"><svg aria-hidden="true"><use href="#ic-down"/></svg></button>
+                  <button class="icon" id="collapse" data-label="collapseFile"><svg aria-hidden="true"><use href="#ic-close"/></svg></button>
                 </div>
-              </div>
+                <div class="sr-only" id="item-announcement" role="status"></div>
+                <div id="verdict" hidden></div>
+                <div id="expanded-file" hidden></div>
+              </section>
             </div>
-            <footer><svg aria-hidden="true"><use href="#ic-info"/></svg> <span id="limit-note"></span><a href="https://github.com/Lance-Gan/ReleaseLens/issues/new/choose" rel="noopener noreferrer" target="_blank" class="push"><span data-t="feedback"></span> <svg aria-hidden="true"><use href="#ic-external"/></svg></a></footer>
-          </section>
-        </section>
-        <section id="batch-page" hidden>
-          <div class="page-title"><h1 data-t="batch"></h1>
-            <button id="import" class="secondary"><svg aria-hidden="true"><use href="#ic-upload"/></svg> <span data-t="import"></span></button>
-            <input id="batch-file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
           </div>
-          <p class="description" data-t="batchIntro"></p>
-          <label for="manifest" data-t="manifest"></label>
-          <textarea id="manifest" maxlength="65536" spellcheck="false" autocapitalize="off" rows="6" placeholder="sharkdp/bat v0.26.1 v0.27.0&#10;cli/cli v2.60.0 latest"></textarea>
-          <div class="form-actions">
-            <button id="populate" class="subtle" data-t="sampleList"></button>
-            <button id="manifest-export" class="subtle"><svg aria-hidden="true"><use href="#ic-save"/></svg> <span data-t="saveList"></span></button>
-            <button id="batch-run" class="primary push"><svg aria-hidden="true"><use href="#ic-branch"/></svg> <span data-t="runBatch"></span></button>
-          </div>
-          <div id="batch-notice" class="notice" role="status" hidden></div>
-          <div id="batch-results" hidden>
-            <div class="section-title"><h2 data-t="results"></h2>
-              <button id="batch-copy" class="subtle push"><svg aria-hidden="true"><use href="#ic-copy"/></svg> <span data-t="copyReport"></span></button>
-              <button id="batch-json" class="secondary"><svg aria-hidden="true"><use href="#ic-save"/></svg> JSON</button></div>
-            <div id="batch-summary"></div><div id="batch-rows" class="records"></div>
-          </div>
-        </section>
-        <section id="library-page" hidden>
-          <div class="page-title"><h1 id="library-title"></h1>
-            <button id="clear-history" class="secondary"><svg aria-hidden="true"><use href="#ic-trash"/></svg> <span data-t="clearHistory"></span></button>
-            <button id="run-saved" class="secondary"><svg aria-hidden="true"><use href="#ic-batch"/></svg> <span data-t="openInBatch"></span></button>
-          </div>
-          <p class="description" id="library-description"></p>
-          <label class="opt-in" id="history-option"><input type="checkbox" id="remember-history"> <span data-t="rememberHistory"></span></label>
-          <div id="records" class="records"></div>
-        </section>
-      </main>
-    </div>
-  </div>
+          <footer>
+            <span id="limit-note"></span>
+            <a href="https://github.com/Lance-Gan/ReleaseLens/issues/new/choose" rel="noopener noreferrer" target="_blank" class="push"><span data-t="feedback"></span> <svg aria-hidden="true"><use href="#ic-external"/></svg></a>
+            <a class="version" href="https://github.com/Lance-Gan/ReleaseLens/releases/tag/v0.3.0" rel="noopener noreferrer" target="_blank">v0.3.0</a>
+          </footer>
+        </div>
+      </section>
+    </section>
+    <section id="batch-page" class="frame" hidden>
+      <div class="page-title"><h1 data-t="batch"></h1>
+        <button id="import" class="secondary"><svg aria-hidden="true"><use href="#ic-upload"/></svg> <span data-t="import"></span></button>
+        <input id="batch-file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
+      </div>
+      <p class="description" data-t="batchIntro"></p>
+      <div class="editor-head">
+        <label for="manifest" data-t="manifest"></label>
+        <span id="manifest-status" class="push" role="status"></span>
+        <button id="jump" class="subtle" hidden><span data-t="fixLine"></span> <svg aria-hidden="true"><use href="#ic-forward"/></svg></button>
+      </div>
+      <div class="editor">
+        <div id="line-numbers" aria-hidden="true"></div>
+        <textarea id="manifest" aria-describedby="manifest-status" maxlength="65536" spellcheck="false" autocapitalize="off" rows="5" wrap="off" placeholder="sharkdp/bat v0.26.1 v0.27.0&#10;cli/cli v2.60.0 latest"></textarea>
+      </div>
+      <div class="form-actions">
+        <button id="populate" class="subtle" data-t="sampleList"></button>
+        <button id="manifest-export" class="subtle"><svg aria-hidden="true"><use href="#ic-save"/></svg> <span data-t="saveList"></span></button>
+        <button id="batch-run" class="primary push"><svg aria-hidden="true"><use href="#ic-branch"/></svg> <span data-t="runBatch"></span></button>
+      </div>
+      <div id="batch-notice" class="notice" role="status" hidden></div>
+      <section id="queue" hidden>
+        <div class="section-title"><h2 data-t="plan"></h2><span id="queue-summary" class="muted push"></span></div>
+        <div id="queue-rows" class="records"></div>
+      </section>
+      <div id="batch-results" hidden>
+        <div class="section-title"><h2 data-t="results"></h2>
+          <button id="batch-copy" class="subtle push"><svg aria-hidden="true"><use href="#ic-copy"/></svg> <span data-t="copyReport"></span></button>
+          <button id="batch-json" class="secondary"><svg aria-hidden="true"><use href="#ic-save"/></svg> JSON</button></div>
+        <div id="batch-summary" role="status"></div><div id="batch-rows" class="records"></div>
+      </div>
+    </section>
+    <section id="library-page" class="frame" hidden>
+      <div class="page-title"><h1 id="library-title"></h1>
+        <button id="clear-history" class="secondary"><svg aria-hidden="true"><use href="#ic-trash"/></svg> <span data-t="clearHistory"></span></button>
+        <button id="run-saved" class="secondary"><svg aria-hidden="true"><use href="#ic-batch"/></svg> <span data-t="openInBatch"></span></button>
+      </div>
+      <p class="description" id="library-description"></p>
+      <label class="opt-in" id="history-option"><input type="checkbox" id="remember-history"> <span data-t="rememberHistory"></span></label>
+      <div id="records" class="records"></div>
+    </section>
+  </main>
+  <dialog id="checksum" aria-labelledby="digest-title">
+    <div class="dialog-title"><h2 id="digest-title" data-t="inspectDigest"></h2><button class="icon" data-dismiss data-label="close"><svg aria-hidden="true"><use href="#ic-close"/></svg></button></div>
+    <p id="digest-file"></p>
+    <div class="snippet-head"><h3 id="digest-source"></h3><button id="copy-digest" class="subtle"><svg aria-hidden="true"><use href="#ic-copy"/></svg> <span data-t="copy"></span></button></div>
+    <code id="digest-value"></code>
+    <label for="digest-input" data-t="enterDigest"></label>
+    <textarea id="digest-input" spellcheck="false" maxlength="128" autocapitalize="off" autocomplete="off" dir="ltr" placeholder="SHA-256" rows="2"></textarea>
+    <button class="secondary" id="digest-browse"><svg aria-hidden="true"><use href="#ic-open"/></svg> <span data-t="loadLocal"></span></button>
+    <input type="file" id="digest-local" hidden>
+    <p id="digest-status" role="status"></p><p data-t="digestLimit"></p>
+  </dialog>
   <dialog id="guide" aria-labelledby="guide-heading">
     <div class="dialog-title"><h2 id="guide-heading" data-t="guide"></h2><button class="icon" data-dismiss data-label="close"><svg aria-hidden="true"><use href="#ic-close"/></svg></button></div>
-    <p data-t="guideHow"></p><h3 data-t="reviewHelp"></h3><p data-t="guideReview"></p>
-    <h3 data-t="data"></h3><p id="guide-data"></p><h3 data-t="shortcuts"></h3><div id="keylist"></div>
+    <p data-t="guideHow"></p><h3 data-t="mapHelp"></h3><p data-t="legend"></p><h3 data-t="reviewHelp"></h3><p data-t="guideReview"></p>
+    <h3 data-t="data"></h3><p id="guide-data"></p><h3 data-t="shortcuts"></h3>
+    <label class="key-setting"><input type="checkbox" id="single-keys" checked> <span data-t="singleKeys"></span></label>
+    <div id="keylist"></div>
     <a class="secondary" id="readme" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#ic-prompt"/></svg> <span data-t="more"></span> <svg aria-hidden="true"><use href="#ic-external"/></svg></a>
   </dialog>
   <dialog id="picker" aria-labelledby="pick-title">

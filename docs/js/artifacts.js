@@ -77,7 +77,7 @@
       ['    repository: ' + yaml(params.repo), '    from: ' + yaml(params.from)];
     const workflow = [
       '- name: Check release filenames',
-      '  uses: Lance-Gan/ReleaseLens@v0.2.0',
+      '  uses: Lance-Gan/ReleaseLens@v0.3.0',
       '  with:',
       ...fields,
       '    to: ' + yaml(params.to),

@@ -163,6 +163,11 @@ test('HTTP contract, input limits, origin restrictions and structured logs', asy
   assert.equal(spec.info.version, require('../package.json').version);
   assert.ok(spec.paths['/api/v1/compare'].post);
   assert.match(await (await fetch(base)).text(), /data-service="local"/);
+  const font = await fetch(base + '/fonts/plex-mono-400.woff2');
+  assert.equal(font.headers.get('content-type'), 'font/woff2');
+  assert.equal(Buffer.from(await font.arrayBuffer()).toString('ascii', 0, 4), 'wOF2');
+  assert.match(await (await fetch(base + '/fonts/OFL-Mono.txt')).text(), /SIL Open Font License/i);
+  assert.equal((await fetch(base + '/fonts/README.md')).status, 404);
   assert.equal((await fetch(base + '/package.json')).status, 404);
   assert.equal((await fetch(base + '/api/v1/compare')).status, 405);
   assert.equal((await request('{}', { origin: 'https://example.org' })).status, 403);

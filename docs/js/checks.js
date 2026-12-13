@@ -36,7 +36,7 @@
     const src = text.trim();
     const json = src.startsWith('[');
     let lines;
-    try { lines = json ? JSON.parse(src) : src.split(/\r?\n/).map(s => s.trim()); }
+    try { lines = json ? JSON.parse(src) : text.split(/\r\n?|\n/).map(s => s.trim()); }
     catch { throw new CheckError('INVALID_MANIFEST'); }
     const items = [];
     lines.forEach((row, index) => {

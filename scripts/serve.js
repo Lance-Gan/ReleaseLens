@@ -7,7 +7,8 @@ const { version } = require('../package.json');
 const { CheckError } = require('../docs/js/engine.js');
 const { createService } = require('../lib/service.js');
 
-const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
+const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const statusCodes = {
   REPO_DENIED: 403, NOT_FOUND: 404, RATE_LIMIT: 429, TOO_LARGE: 413, MEDIA_TYPE: 415, BUSY: 503,
   TIMEOUT: 504, UNAUTHORIZED: 502, FORBIDDEN: 502, NETWORK: 502, INVALID_RESPONSE: 502,
@@ -95,11 +96,12 @@ function server({ api = false, origin = '', log, ...config } = {}) {
 
     if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405, { Allow: 'GET, HEAD' }).end();
     const file = pathname === '/' ? 'index.html' : pathname.slice(1);
-    if (!/^(?:index\.html|style\.css|img\/[a-z0-9]+\.svg|js\/[a-z0-9]+\.js)$/.test(file)) return res.writeHead(404).end();
+    if (!/^(?:index\.html|style\.css|img\/[a-z0-9]+\.svg|js\/[a-z0-9]+\.js|fonts\/(?:[a-z0-9-]+\.woff2|OFL-(?:Sans|Mono)\.txt))$/.test(file)) return res.writeHead(404).end();
     fs.readFile(path.join(__dirname, '..', 'docs', file), (error, data) => {
       if (error) return res.writeHead(404).end();
       if (api && file === 'index.html') data = data.toString().replace('<html ', '<html data-service="local" ');
-      res.writeHead(200, { 'Content-Type': mime[path.extname(file)] + '; charset=utf-8' });
+      const type = mime[path.extname(file)];
+      res.writeHead(200, { 'Content-Type': type === 'font/woff2' ? type : type + '; charset=utf-8' });
       res.end(data);
     });
   });

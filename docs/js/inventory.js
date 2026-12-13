@@ -1,7 +1,7 @@
 (function (root, build) {
-  if (typeof module === 'object' && module.exports) module.exports = build(require('./report.js'));
-  else root.LensInventory = build(root.LensReport);
-})(globalThis, function (report) {
+  if (typeof module === 'object' && module.exports) module.exports = build(require('./report.js'), require('./evidence.js'));
+  else root.LensInventory = build(root.LensReport, root.LensEvidence);
+})(globalThis, function (report, evidence) {
   'use strict';
   const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
   const facets = ['platform', 'cpu', 'format'];
@@ -23,7 +23,7 @@
     return {
       platform: classify(lower, platformNames),
       cpu: classify(lower, architectures),
-      format: lower.match(/\.(?:tar\.)?[a-z0-9]{1,12}$/)?.[0] || 'other',
+      format: evidence.extension(lower) || 'other',
     };
   }
 

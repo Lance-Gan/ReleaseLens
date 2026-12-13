@@ -64,7 +64,7 @@ window.LensUI = (() => {
       (lang === 'zh' ? '/blob/main/README.zh-CN.md' : '#readme');
     $('guide-data').textContent = t(document.documentElement.dataset.service ? 'localPrivacy' : 'privacy');
     $('keylist').replaceChildren();
-    for (const [key, desc] of [['⌘ / Ctrl ↵', 'run'], ['/', 'focus'], ['J / K', 'step'], ['Esc', 'collapse'], ['?', 'guide']]) {
+    for (const [key, desc] of [['⌘ / Ctrl ↵', 'run'], ['/', 'focus'], ['J / K', 'step'], ['V', 'reviewToggle'], ['Esc', 'collapse'], ['?', 'guide']]) {
       const row = node('div');
       row.append(node('kbd', '', key), t(desc));
       $('keylist').append(row);
@@ -102,9 +102,11 @@ window.LensUI = (() => {
   let timer;
   function toast(text) {
     clearTimeout(timer);
+    const view = document.querySelector('dialog[open]') || document.body;
+    view.append($('toast'));
     $('toast').textContent = text;
     $('toast').hidden = false;
-    timer = setTimeout(() => { $('toast').hidden = true; }, 2500);
+    timer = setTimeout(() => { $('toast').hidden = true; document.body.append($('toast')); }, 2500);
   }
   async function copy(value, note = 'copyDone') {
     try { await navigator.clipboard.writeText(value); toast(t(note)); }
@@ -126,14 +128,14 @@ window.LensUI = (() => {
   }
 
   function closeMenus(focus = false) {
-    const trigger = document.querySelector('button[aria-expanded="true"][aria-controls$="-list"]');
+    const trigger = document.querySelector('.pop-anchor > button[aria-expanded="true"]');
     if (!trigger) return false;
     trigger.setAttribute('aria-expanded', 'false');
     $(trigger.getAttribute('aria-controls')).hidden = true;
     if (focus) trigger.focus();
     return true;
   }
-  for (const id of ['refine', 'export']) {
+  for (const id of ['refine', 'export', 'choose-demo', 'toggle-nav']) {
     const trigger = $(id);
     const panel = $(trigger.getAttribute('aria-controls'));
     trigger.addEventListener('click', () => {
@@ -142,14 +144,34 @@ window.LensUI = (() => {
       if (open) {
         panel.hidden = false;
         trigger.setAttribute('aria-expanded', 'true');
-        panel.querySelector('button,select').focus({ preventScroll: true });
+        (panel.querySelector('[aria-current="page"],[aria-pressed="true"]') ||
+          panel.querySelector('button,select')).focus({ preventScroll: true });
       }
     });
     panel.addEventListener('click', e => { if (e.target.closest('button')) closeMenus(true); });
+    panel.addEventListener('keydown', e => {
+      if (e.target.tagName !== 'BUTTON' || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+      if (panel === $('nav-list') && !narrow.matches) return;
+      const items = [...panel.querySelectorAll('button:enabled')];
+      const index = items.indexOf(e.target);
+      const dir = e.key === 'ArrowDown' ? 1 : -1;
+      const target = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (index + dir + items.length) % items.length;
+      e.preventDefault();
+      items[target].focus();
+    });
   }
+  // WebKit can focus a tabindex ancestor between pointerdown and click.
+  // Keep the popup open until the requested button has actually run.
+  document.addEventListener('mousedown', e => {
+    const control = e.target.closest('.pop-anchor button:enabled');
+    if (control && e.button === 0) {
+      e.preventDefault();
+      control.focus({ preventScroll: true });
+    }
+  });
   document.addEventListener('click', e => { if (!e.target.closest('.pop-anchor')) closeMenus(); });
   document.addEventListener('focusin', e => {
-    const active = document.querySelector('.popup:not([hidden])');
+    const active = document.querySelector('.pop-anchor > button[aria-expanded="true"]');
     if (active && !active.parentElement.contains(e.target)) closeMenus();
   });
   $$('[data-dismiss]').forEach(el => el.addEventListener('click', () => el.closest('dialog').close()));
@@ -162,19 +184,13 @@ window.LensUI = (() => {
   $('skip').addEventListener('click', e => { e.preventDefault(); $('main').focus(); });
 
   const narrow = matchMedia('(max-width: 960px)');
-  function nav(open = false) {
-    document.body.classList.toggle('drawer', open && narrow.matches);
-    $('scrim').hidden = !open || !narrow.matches;
-    $('workspace').inert = open && narrow.matches;
-    $('sidebar').inert = narrow.matches && !open;
-    if (open && narrow.matches) $('close-nav').focus();
+  function nav() {
+    closeMenus();
+    $('nav-list').hidden = narrow.matches;
+    $('nav-list').classList.toggle('popup', narrow.matches);
+    $('toggle-nav').hidden = !narrow.matches;
   }
-  $('toggle-nav').addEventListener('click', () => {
-    if (narrow.matches) nav(true);
-    else document.body.classList.toggle('collapsed');
-  });
-  for (const id of ['close-nav', 'scrim']) $(id).addEventListener('click', () => { nav(); $('toggle-nav').focus(); });
-  narrow.addEventListener('change', () => nav());
+  narrow.addEventListener('change', nav);
   nav();
 
   return Object.freeze({

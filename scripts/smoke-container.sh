@@ -16,7 +16,12 @@ assert.notEqual(process.getuid(), 0);
   assert.equal(api.info.version, health.version);
   const html = await (await fetch(url)).text();
   assert.ok(html.includes("data-service=\"local\""));
-  assert.equal((await fetch(url + "/js/app.js")).status, 200);
+  for (const name of ["app", "map", "inspector", "evidence"]) {
+    assert.equal((await fetch(url + "/js/" + name + ".js")).status, 200);
+  }
+  const font = await fetch(url + "/fonts/plex-sans.woff2");
+  assert.equal(font.headers.get("content-type"), "font/woff2");
+  assert.equal(Buffer.from(await font.arrayBuffer()).toString("ascii", 0, 4), "wOF2");
   assert.equal((await fetch(url + "/lib/service.js")).status, 404);
   const invalid = await fetch(url + "/api/v1/compare", {
     method: "POST", headers: { "content-type": "application/json" }, body: "{}",

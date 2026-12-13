@@ -38,7 +38,10 @@ async function view(browser, config = {}) {
     viewport: { width: 1320, height: 960 }, locale: 'en-US', colorScheme: 'light', reducedMotion: 'reduce', ...config,
   });
   page.setDefaultTimeout(7000);
-  page.on('pageerror', error => errors.push(String(error.stack || error)));
+  page.on('pageerror', error => {
+    console.error('Page error in ' + engine, error.message);
+    errors.push(String(error.stack || error));
+  });
   // Isolate test clipboard data from the desktop and support engines without clipboard permissions.
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
     configurable: true, value: { writeText: async text => { window.testCopy = text; } },
@@ -63,6 +66,12 @@ async function checkWidth(page, id) {
   assert.ok(overflow <= 1, id + ' overflow ' + overflow);
 }
 
+async function chooseDemo(page, id) {
+  await page.click('#choose-demo');
+  await page.click('[data-demo=' + id + ']');
+  assert.ok(await page.isHidden('#demo-list'));
+}
+
 async function dashboard(page, base, calls) {
   await page.goto(base);
   await page.waitForSelector('#result:not([hidden])');
@@ -75,7 +84,7 @@ async function dashboard(page, base, calls) {
   assert.equal(await page.locator('.asset-row').count(), 10);
   assert.equal(await page.locator('.detail .gain button[aria-label="Copy target URL"]').count(), 0);
   assert.ok(await page.locator('img').evaluateAll(imgs => imgs.every(img => img.complete && img.naturalWidth)));
-  await page.click('.detail .hash');
+  await page.click('.detail .fact-digest td:last-child .hash');
   assert.equal(await page.evaluate(() => window.testCopy), examples.bat.after.info['bat_0.27.0_i386.deb'].digest.slice(7));
   await accessibility(page);
   await page.click('#help');
@@ -90,15 +99,20 @@ async function dashboard(page, base, calls) {
   assert.equal(await page.locator('.asset-row').count(), 1);
   assert.match(await page.textContent('#names'), /i386.deb/);
   await page.keyboard.press('Escape');
-  await page.click('.chip');
+  await page.click('[data-facet=cpu]');
   await page.click('[data-group=matched]');
   await page.click('#next');
   assert.match(await page.textContent('#count'), /11–18/);
   await page.click('#prev');
-  await page.click('[data-sort=name]');
-  assert.equal(await page.locator('th[aria-sort]').getAttribute('aria-sort'), 'ascending');
-  await page.click('[data-sort=name]');
-  assert.equal(await page.locator('th[aria-sort]').getAttribute('aria-sort'), 'descending');
+  const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+  const names = () => page.locator('#names .before code').allTextContents();
+  await page.selectOption('#sort', 'name:1');
+  const asc = await names();
+  assert.deepEqual(asc, asc.slice().sort(natural.compare));
+  await page.selectOption('#sort', 'name:-1');
+  const desc = await names();
+  assert.deepEqual(desc, desc.slice().sort(natural.compare).reverse());
+  assert.notEqual(asc[0], desc[0]);
   await page.check('#select-page');
   await page.click('#next');
   await page.check('#names .asset-row:first-child input');
@@ -115,10 +129,10 @@ async function dashboard(page, base, calls) {
   assert.equal(await page.evaluate(() => document.activeElement.id), 'filter');
   await page.fill('#filter', 'amd64.deb');
   assert.equal(await page.locator('.asset-row').count(), 2);
-  await page.locator('#names .expand').first().click();
-  await page.click('#expanded-file .detail-bottom button');
+  await page.locator('#names .expand').last().click();
+  await page.click('#expanded-file .inspect-url');
   assert.equal(await page.textContent('#verdict .detail-title'), 'Filename matches');
-  await page.click('#verdict .gain .icon');
+  await page.click('#verdict .gain .copy-url');
   assert.match(await page.evaluate(() => window.testCopy), /releases\/download\/v0.27.0\/.*amd64.deb/);
   const chosen = await page.inputValue('#url');
   await page.click('#release-mode');
@@ -145,7 +159,7 @@ async function dashboard(page, base, calls) {
   await page.click('#export');
   await page.click('#integrate');
   await page.waitForSelector('#snippets[open]');
-  assert.match(await page.textContent('#snippet-yaml'), /Lance-Gan\/ReleaseLens@v0\.2\.0/);
+  assert.match(await page.textContent('#snippet-yaml'), /Lance-Gan\/ReleaseLens@v0\.3\.0/);
   await page.click('#copy-cli');
   assert.ok((await page.evaluate(() => window.testCopy)).includes(chosen));
   await page.keyboard.press('Escape');
@@ -160,9 +174,9 @@ async function dashboard(page, base, calls) {
   assert.ok(await page.isVisible('#no-files'));
   await page.click('#reset-search');
   assert.equal(await page.inputValue('#filter'), '');
-  await page.click('[data-demo=localsend]');
+  await chooseDemo(page, 'localsend');
   assert.match(await page.textContent('#overlap'), /8 original filenames point to 4 distinct target files/);
-  await page.click('[data-demo=bat]');
+  await chooseDemo(page, 'bat');
   await page.click('#release-mode');
   await page.keyboard.press('j');
   await page.waitForSelector('#expanded-file');
@@ -223,7 +237,7 @@ async function live(page, base, calls, stub) {
   await pending;
   await page.click('#notice button');
   assert.ok(await page.isEnabled('#run'));
-  await page.click('[data-demo=llama]');
+  await chooseDemo(page, 'llama');
   stub.resume();
   stub.mode = 'ok';
   await page.waitForSelector('#verdict .missing');
@@ -301,7 +315,7 @@ async function workspace(page, base, calls, stub) {
   assert.match(await page.textContent('#batch-summary'), /2 incomplete/);
   assert.match(await page.textContent('#batch-rows'), /Skipped/);
   stub.mode = 'ok';
-  await page.click('[data-demo=bat]');
+  await chooseDemo(page, 'bat');
   await page.click('#language');
   assert.equal(await page.textContent('#verdict .detail-title'), '可能改名');
   assert.equal(await page.getAttribute('.asset-row:first-child .before', 'data-column'), '原版文件');
@@ -323,7 +337,10 @@ async function workspace(page, base, calls, stub) {
 }
 
 async function portableChecks(browser) {
-  assert.ok(fs.readFileSync(portable, 'utf8').includes(fs.readFileSync(path.resolve(__dirname, '../LICENSE'), 'utf8').trim()));
+  const html = fs.readFileSync(portable, 'utf8');
+  for (const file of ['LICENSE', 'docs/fonts/OFL-Mono.txt', 'docs/fonts/OFL-Sans.txt']) {
+    assert.ok(html.includes(fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8').trim()));
+  }
   let count = 0;
   for (const [width, locale] of [[320, 'en-US'], [390, 'zh-CN'], [768, 'en-US'], [1024, 'zh-CN'], [1440, 'en-US']]) {
     const page = await view(browser, { viewport: { width, height: 850 }, locale });
@@ -331,19 +348,29 @@ async function portableChecks(browser) {
     page.on('request', r => { if (/^https?:/.test(r.url())) external.push(r.url()); });
     await page.goto(pathToFileURL(portable).href);
     await page.waitForSelector('#result:not([hidden])');
+    if (width === 320) {
+      const fonts = await page.evaluate(async () => {
+        const styles = ['400 13px "Plex Mono"', '600 13px "Plex Mono"', '500 14px "Plex Sans"'];
+        return Promise.all(styles.map(async style => (await document.fonts.load(style))[0]?.status));
+      });
+      assert.deepEqual(fonts, ['loaded', 'loaded', 'loaded']);
+    }
     if (width < 600) {
       await accessibility(page);
-      await page.check('#mini-select');
+      await page.click('#toggle-nav');
+      assert.ok(await page.isVisible('#nav-list'));
+      await page.keyboard.press('Escape');
+      assert.ok(await page.isHidden('#nav-list'));
+      await page.check('#select-page');
       assert.equal(await page.locator('.asset-row.selected').count(), 10);
       await page.click('#clear-selection');
-      await page.selectOption('#mini-sort', 'name:-1');
+      await page.selectOption('#sort', 'name:-1');
       await checkWidth(page, 'mobile controls');
     }
     for (const mode of ['asset', 'release']) {
       await page.click('#' + mode + '-mode');
       for (const id of Object.keys(examples)) {
-        if (width <= 960) await page.click('#toggle-nav');
-        await page.click('[data-demo=' + id + ']');
+        await chooseDemo(page, id);
         await checkWidth(page, width + ' ' + mode + ' ' + id);
         assert.equal(await page.textContent('#project'), examples[id].repo);
         assert.equal(await page.locator('#verdict .detail').count(), Number(mode === 'asset'));
@@ -417,6 +444,7 @@ async function main() {
     await page.close();
     await portableChecks(browser);
     await hostedChecks(browser);
+    await require('./review.js')(browser, base, { view, accessibility, checkWidth, fixture });
     assert.deepEqual(errors, []);
     if (engine === 'chromium') console.log('✓ Automated WCAG 2.0, 2.1 and 2.2 A/AA rule checks');
   } finally {

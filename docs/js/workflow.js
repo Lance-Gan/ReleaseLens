@@ -32,6 +32,16 @@ window.LensWorkflow = (() => {
       $('tag-query').addEventListener('input', () => this.render());
       $('more-tags').addEventListener('click', () => this.load());
       $('picker').addEventListener('close', () => this.task?.abort());
+      $('tag-list').addEventListener('keydown', e => {
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        const list = $('tag-list');
+        const current = e.target.closest('button');
+        if (e.key === 'Home') list.firstElementChild?.focus();
+        if (e.key === 'End') list.lastElementChild?.focus();
+        if (e.key === 'ArrowDown') (current?.nextElementSibling || current)?.focus();
+        if (e.key === 'ArrowUp') (current?.previousElementSibling || $('tag-query')).focus();
+      });
       $('tag-query').addEventListener('keydown', e => {
         if (e.key === 'ArrowDown') { e.preventDefault(); $('tag-list').querySelector('button')?.focus(); }
         if (e.key === 'Enter') $('tag-list').querySelector('button')?.click();
@@ -133,6 +143,17 @@ window.LensWorkflow = (() => {
     if (store(type, next) && type === 'saved') toast(t('savedOK'));
   }
 
+  function recordContent(open, info, to = info.to) {
+    const pair = node('span', 'record-pair');
+    pair.append(node('code', '', info.from), icon('arrow'), node('code', '', to));
+    open.append(icon(info.file ? 'link' : 'repo'), node('strong', '', info.repo), pair);
+    if (info.file) {
+      const code = window.LensInspector.filename(window.LensEvidence.tokens(info.file, info.from));
+      code.classList.add('record-name');
+      open.append(code);
+    }
+  }
+
   function library(type, onLoad, onBatch, onChange) {
     const saved = type === 'saved';
     $('library-title').textContent = t(type);
@@ -145,6 +166,7 @@ window.LensWorkflow = (() => {
         toast(t('localFail'));
         e.target.checked = !e.target.checked;
       }
+      if (!current.length) $('records').querySelector('p').textContent = t(e.target.checked ? 'waitingHistory' : 'noHistoryHint');
     };
     $('clear-history').hidden = saved || !current.length;
     $('clear-history').onclick = () => $('confirm').showModal();
@@ -159,16 +181,16 @@ window.LensWorkflow = (() => {
     if (!current.length) {
       const empty = node('div', 'empty');
       empty.append(icon(saved ? 'star' : 'clock'), node('h2', '', t(saved ? 'noSaved' : 'noHistory')));
-      if (saved) empty.append(node('p', '', t('saveHint')));
+      const hint = saved ? 'saveHint' : $('remember-history').checked ? 'waitingHistory' : 'noHistoryHint';
+      empty.append(node('p', '', t(hint)),
+        button('secondary', t('backCompare'), 'arrow', () => document.querySelector('[data-page=compare]').click()));
       $('records').append(empty);
     }
     for (const { input, date } of current) {
       const row = node('div', 'record');
       const info = core.normalize(input);
       const open = button('record-open', '', null, () => onLoad(input));
-      open.append(icon(info.file ? 'link' : 'repo'), node('strong', '', info.repo),
-        node('code', '', info.from + ' → ' + info.to));
-      if (info.file) open.append(node('code', 'muted', info.file));
+      recordContent(open, info);
       row.append(open, node('span', 'muted', ui.date(date)), button('icon', t('remove') + ' · ' + info.repo, 'trash', () => {
         store(type, list(type).filter(item => key(item.input) !== key(input)));
         onChange();
@@ -180,7 +202,10 @@ window.LensWorkflow = (() => {
   class Batch {
     constructor(onOpen) {
       this.onOpen = onOpen;
+      this.partial = [];
       $('manifest').addEventListener('input', () => this.clear());
+      $('manifest').addEventListener('scroll', () => { $('line-numbers').scrollTop = $('manifest').scrollTop; });
+      $('jump').addEventListener('click', () => this.goToLine(this.invalidLine));
       $('batch-run').addEventListener('click', () => this.task ? this.cancel() : this.start());
       $('populate').addEventListener('click', () => this.fill([
         report.demoInput('bat'), report.demoInput('lazygit'), report.demoInput('localsend', 'release'),
@@ -205,8 +230,8 @@ window.LensWorkflow = (() => {
     }
 
     fill(items) {
-      this.clear();
       $('manifest').value = items.map(item => [item.url || item.repo, item.from, item.to].filter(Boolean).join(' ')).join('\n');
+      this.clear();
     }
     controls() {
       const busy = Boolean(this.task);
@@ -217,14 +242,96 @@ window.LensWorkflow = (() => {
       this.task?.abort();
       this.task = null;
       this.controls();
+      this.stopped = true;
       this.message(t('cancelled'));
+      this.preview();
     }
     clear() {
       if (this.task) this.cancel();
       this.result = null;
+      this.stopped = false;
+      this.partial = [];
       $('batch-notice').hidden = $('batch-results').hidden = true;
       $('batch-rows').replaceChildren();
+      this.preview();
     }
+
+    goToLine(index) {
+      const editor = $('manifest');
+      const lines = editor.value.split('\n');
+      const start = lines.slice(0, index - 1).reduce((n, line) => n + line.length + 1, 0);
+      editor.focus();
+      editor.setSelectionRange(start, start + lines[index - 1].length);
+      editor.scrollTop = Math.max(0, (index - 2) * parseFloat(getComputedStyle(editor).lineHeight));
+      editor.scrollLeft = 0;
+    }
+
+    preview() {
+      const editor = $('manifest');
+      const src = editor.value;
+      const json = src.trimStart().startsWith('[');
+      const lines = src.split('\n');
+      const status = $('manifest-status');
+      this.invalidLine = null;
+      this.pending = [];
+      editor.removeAttribute('aria-invalid');
+      status.classList.remove('error');
+      try {
+        this.pending = src.trim() ? checks.parse(src) : [];
+        status.textContent = t('planSize', this.pending.length);
+      } catch (error) {
+        status.textContent = report.errorMessage(error, ui.lang);
+        status.classList.add('error');
+        editor.setAttribute('aria-invalid', 'true');
+        if (!json) this.invalidLine = error.line;
+      }
+      $('jump').hidden = !this.invalidLine;
+      const numbers = $('line-numbers');
+      // Render line numbers as text, including comments and empty lines.
+      const digits = lines.map((_, i) => String(i + 1).padStart(2, '0'));
+      if (this.invalidLine) {
+        const at = this.invalidLine - 1;
+        numbers.replaceChildren(digits.slice(0, at).map(n => n + '\n').join(''),
+          node('span', 'bad-line', digits[at]), '\n' + digits.slice(at + 1).join('\n'));
+      } else numbers.textContent = digits.join('\n');
+      numbers.scrollTop = editor.scrollTop;
+      this.queue();
+    }
+
+    record({ input, result, error }, index, final) {
+      const info = core.normalize(input);
+      const row = node('div', 'record');
+      const done = !!(result || error);
+      const open = button('record-open', '', null, () => this.onOpen(input, result, !!this.result?.imported));
+      recordContent(open, info, result?.after.tag);
+      open.disabled = !final && !!this.task;
+      const waiting = this.stopped ? 'notRun' : this.task && index === this.partial.length ? 'runningNow' : 'readyToRun';
+      const status = result ? t(result.status) : error ? report.errorMessage(error, ui.lang) : t(waiting);
+      const outcome = !result ? 'incomplete' : checks.problem(result) ? 'unmatched' : 'matched';
+      const text = node('span', 'status ' + outcome, status);
+      text.id = (final ? 'batch-state-' : 'queue-state-') + index;
+      open.setAttribute('aria-describedby', text.id);
+      open.title = t('batchOpen') + ' · ' + info.repo + ' · ' + status;
+      const glyph = done ? result ? outcome : 'alert' : 'clock';
+      const marker = icon(glyph);
+      marker.classList.add('marker', outcome);
+      row.append(node('span', 'record-index', String(index + 1).padStart(2, '0')), open, marker, text);
+      if (!open.disabled) {
+        row.classList.add('clickable');
+        row.addEventListener('click', e => { if (!e.target.closest('button')) open.click(); });
+      }
+      return row;
+    }
+
+    queue() {
+      $('queue').hidden = !this.pending.length || !!this.result;
+      if ($('queue').hidden) return $('queue-rows').replaceChildren();
+      $('queue-summary').textContent = this.task || this.stopped ?
+        t('progress', this.partial.length, this.pending.length) : t('planCaption');
+      $('queue-rows').replaceChildren(...this.pending.map((input, i) =>
+        this.record(this.partial[i] || { input }, i, false)));
+    }
+
     message(text, error = false) {
       $('batch-notice').textContent = text;
       $('batch-notice').classList.toggle('error', error);
@@ -240,9 +347,15 @@ window.LensWorkflow = (() => {
       try {
         const inputs = checks.parse($('manifest').value);
         this.message(t('progress', 0, inputs.length));
+        this.queue();
         const result = await checks.execute(inputs, {
           run, signal: task.signal,
-          onProgress: (count, total) => { if (this.task === task) this.message(t('progress', count, total)); },
+          onProgress: (count, total, item) => {
+            if (this.task !== task) return;
+            this.partial.push(item);
+            this.message(t('progress', count, total));
+            this.queue();
+          },
         });
         if (this.task !== task) return;
         this.result = result;
@@ -258,26 +371,13 @@ window.LensWorkflow = (() => {
     }
     render() {
       this.controls();
+      this.preview();
       if (!this.result) return;
       const { passed, unmatched, errors, items } = this.result;
       $('batch-notice').hidden = $('batch-results').hidden = true;
       $('batch-summary').textContent = (this.result.imported ? t('importedBatch') + ' ' : '') +
         t('summary', passed, unmatched, errors);
-      $('batch-rows').replaceChildren(...items.map(({ input, result, error }) => {
-        const info = core.normalize(input);
-        const row = node('div', 'record');
-        const open = button('record-open', '', null, () => this.onOpen(input, result, !!this.result.imported));
-        open.append(icon(info.file ? 'link' : 'repo'), node('strong', '', info.repo),
-          node('code', '', info.from + ' → ' + (result?.after.tag || input.to)));
-        if (info.file) open.append(node('code', 'muted', info.file));
-        const status = result ? t(result.status) : report.errorMessage(error, ui.lang);
-        const outcome = result && !checks.problem(result) ? 'matched' : 'unmatched';
-        const text = node('span', 'status ' + outcome, status);
-        open.title = t('batchOpen') + ' · ' + info.repo + ' · ' + status;
-        row.append(open, text, icon('forward'));
-        row.addEventListener('click', e => { if (!e.target.closest('button')) open.click(); });
-        return row;
-      }));
+      $('batch-rows').replaceChildren(...items.map((item, i) => this.record(item, i, true)));
       $('batch-results').hidden = false;
     }
   }

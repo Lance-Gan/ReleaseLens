@@ -1,6 +1,6 @@
 {
   "name": "@lance-gan/releaselens",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Compare GitHub release assets and catch filename changes in the browser, CLI, CI and a self-hosted API.",
   "type": "commonjs",
@@ -19,10 +19,13 @@
     "build": "node scripts/build.js",
     "test:browser": "node tests/browser.js",
     "test:container": "sh scripts/smoke-container.sh",
-    "demo": "node bin/releaselens.js demo lazygit"
+    "demo": "node bin/releaselens.js demo lazygit",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "pretest:browser": "npm run typecheck"
   },
   "devDependencies": {
     "axe-core": "4.14.1",
-    "playwright": "1.62.1"
+    "playwright": "1.62.1",
+    "typescript": "5.9.3"
   }
 }

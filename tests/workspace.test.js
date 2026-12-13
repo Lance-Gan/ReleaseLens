@@ -140,3 +140,10 @@ test('stress inventory of 1,500 old and 1,500 added assets stays deterministic',
     'tool-v1-linux-1499.zip');
   assert.equal(core.select(result, before.files[1022]).status, 'missing');
 });
+
+test('the manifest editor and parser count leading blank lines, comments and different line endings', () => {
+  for (const newline of ['\n', '\r\n', '\r']) {
+    const invalid = ['', '# releases', '', 'a/b v1 v2', 'no-repository'].join(newline);
+    assert.throws(() => checks.parse(invalid), { code: 'INVALID_MANIFEST', line: 5 });
+  }
+});

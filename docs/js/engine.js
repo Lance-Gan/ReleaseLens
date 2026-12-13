@@ -6,7 +6,9 @@
 })(globalThis, function () {
   'use strict';
 
+  /** @typedef {import('../../types/model').Release} Release */
   class CheckError extends Error {
+    /** @param {string} code */
     constructor(code, detail = '') {
       super(detail ? code + ': ' + detail : code);
       this.name = 'CheckError';
@@ -15,16 +17,20 @@
     }
   }
 
-  const fail = (code, detail) => { throw new CheckError(code, detail); };
+  /** @param {string} code @returns {never} */
+  function fail(code, detail = '') { throw new CheckError(code, detail); }
   const unsafe = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
+  /** @param {unknown} value */
   const safeSegment = value => typeof value === 'string' && value.length > 0 &&
     value !== '.' && value !== '..' && !/[\uD800-\uDFFF]/u.test(value) && !unsafe.test(value) && !/[\\/]/.test(value);
 
+  /** @param {string} value */
   function decode(value) {
     try { return decodeURIComponent(value); }
     catch { fail('INVALID_URL'); }
   }
 
+  /** @param {unknown} value */
   function repository(value) {
     const repo = String(value ?? '').trim().replace(/^https:\/\/github\.com\//i, '').replace(/\/$/, '');
     const parts = repo.split('/');
@@ -34,6 +40,7 @@
   }
 
   // Tags may contain slashes, including an encoded slash in the download URL.
+  /** @param {string} value */
   function tag(value) {
     if (typeof value !== 'string' || !value || value.length > 256 || !value.split('/').every(safeSegment) ||
         /[\s~^:?*\[]/u.test(value) || value.includes('..') || value.includes('@{') ||
@@ -43,11 +50,13 @@
     return value;
   }
 
+  /** @param {string} value */
   function filename(value) {
     if (!safeSegment(value) || value.length > 512) fail('INVALID_NAME');
     return value;
   }
 
+  /** @param {unknown} value */
   function parseAssetURL(value) {
     const link = String(value ?? '').trim();
     if (link.length > 2048 || unsafe.test(link) || /[?#\\]/.test(link)) fail('INVALID_URL');
@@ -59,6 +68,7 @@
     return { repo: repository(parts[1]), from: tag(decode(parts[2])), file: filename(decode(parts[3])) };
   }
 
+  /** @param {Record<string, unknown>} input @returns {import('../../types/model').Query} */
   function normalize(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) fail('INVALID_MODE');
     if (input.to != null && typeof input.to !== 'string') fail('INVALID_TAG');
@@ -75,15 +85,18 @@
     return { mode: 'asset', ...parseAssetURL(input.url), to };
   }
 
+  /** @param {string} repo @param {string} version */
   function releaseURL(repo, version) {
     return `https://github.com/${repository(repo)}/releases/tag/${encodeURIComponent(tag(version))}`;
   }
 
+  /** @param {string} repo @param {string} version @param {string} file */
   function assetURL(repo, version, file) {
     return `https://github.com/${repository(repo)}/releases/download/${encodeURIComponent(tag(version))}/${encodeURIComponent(filename(file))}`;
   }
 
-  function makePredictor(from, to) {
+  /** @param {string} from @param {string} to */
+  function versionRule(from, to) {
     tag(from);
     tag(to);
     const replacements = new Map([[from, to]]);
@@ -98,10 +111,23 @@
     const alternatives = [...replacements.keys()].filter(k => /\d/.test(k))
       .sort((x, y) => y.length - x.length)
       .map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    if (!alternatives.length) return name => name;
+    if (!alternatives.length) return null;
     const boundary = new RegExp('(?<![A-Za-z0-9]|[0-9]\\.)(' + alternatives.join('|') +
       ')(?![A-Za-z0-9]|\\.[0-9])', 'g');
-    return name => name.replace(boundary, token => replacements.get(token));
+    return { boundary, replacements };
+  }
+
+  /** @param {string} from @param {string} to @returns {(name: string) => string} */
+  function makePredictor(from, to) {
+    const rule = versionRule(from, to);
+    return rule ? name => name.replace(rule.boundary, token => rule.replacements.get(token) ?? token) : name => name;
+  }
+
+  // Share the exact replacement boundaries with filename highlighting.
+  /** @param {string} name @param {string} version */
+  function versionTokens(name, version) {
+    const rule = versionRule(version, version);
+    return rule ? name.split(rule.boundary) : [name];
   }
 
   // Guess conservatively. A delivery format, OS, CPU or accelerator change requires review.
@@ -111,6 +137,7 @@
     win: 'windows', darwin: 'macos', osx: 'macos',
   }));
 
+  /** @param {string} name */
   function profile(name) {
     // win32 can also be a platform label. Do not infer cross-bitness aliases.
     const lower = name.toLowerCase().replace(/x86[-_]?64/g, 'x86_64')
@@ -126,6 +153,7 @@
 
   // Trim shared ends first. A path farther than 'limit' from the diagonal cannot
   // be an accepted edit sequence. Use two bounded rows even for long filenames.
+  /** @param {string} a @param {string} b @param {number} limit */
   function editDistance(a, b, limit) {
     if (a === b) return 0;
     let start = 0, endA = a.length, endB = b.length;
@@ -156,6 +184,7 @@
     return previous[n];
   }
 
+  /** @param {string} expected @param {string[]} added */
   function suggestions(expected, added) {
     const wanted = profile(expected);
     if (!wanted.text || /\.(?:sig|asc|sha\d+|md5|digest|pem|blockmap)$/i.test(expected)) return [];
@@ -173,6 +202,7 @@
       .slice(0, 3).map(item => item.name);
   }
 
+  /** @param {Release} release */
   function validateRelease(release) {
     if (!release || !Array.isArray(release.files)) fail('INVALID_RESPONSE');
     tag(release.tag);
@@ -181,6 +211,7 @@
     return names;
   }
 
+  /** @param {import('../../types/model').Query} query @param {Release} before @param {Release} after */
   function compare(query, before, after) {
     const source = validateRelease(before);
     const target = validateRelease(after);
@@ -198,6 +229,7 @@
     const missing = rows.filter(row => !row.present);
     const added = target.filter(name => !expected.has(name));
     // Project a small allowlist. No uploader profiles or arbitrary upstream URLs.
+    /** @param {Release} release */
     const describe = release => ({
       tag: release.tag,
       count: release.files.length,
@@ -216,8 +248,9 @@
   }
 
   // Inspect another row in the same comparison without another network request.
+  /** @param {import('../../types/model').Comparison} result @param {string | null} file @returns {import('../../types/model').Result} */
   function select(result, file = null) {
-    const selection = file === null ? null : result.rows.find(row => row.name === file);
+    const selection = file === null ? null : result.rows.find(row => row.name === file) ?? null;
     if (file !== null && !selection) fail('SOURCE_MISSING', file);
     const candidates = selection && !selection.present ? suggestions(selection.expected, result.added) : [];
     const status = selection
@@ -228,6 +261,6 @@
 
   return Object.freeze({
     CheckError, repository, tag, filename, parseAssetURL, normalize, assetURL, releaseURL,
-    makePredictor, suggestions, compare, select,
+    makePredictor, versionTokens, suggestions, compare, select,
   });
 });

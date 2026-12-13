@@ -1,109 +1,56 @@
 'use strict';
+// One file index drives the compact, paired and inline mobile presentations.
 window.LensTable = (() => {
   const ui = window.LensUI;
-  const { $, $$, node, icon, label, anchor, button, t, bytes, copy } = ui;
+  const { $, $$, node, icon, label, button, t, bytes, copy } = ui;
   const inventory = window.LensInventory;
-  const core = window.ReleaseLens;
-  const symbols = { matched: 'checkring', added: 'add', unmatched: 'remove' };
-  const groups = ['all', 'unmatched', 'added', 'matched'];
+  const inspector = window.LensInspector;
+  const { tokens } = window.LensEvidence;
+  const facets = [...inventory.facets, 'seen'];
   const limit = Number(ui.read('pageSize', 10));
   let pageSize = [10, 25, 50, 100].includes(limit) ? limit : 10;
   $('page-size').value = String(pageSize);
-
-  // Mark the whole differing token, keeping version digits outside the highlight.
-  function diff(name, other) {
-    const code = node('code');
-    if (!other || name === other) {
-      code.textContent = name;
-      return code;
-    }
-    let start = 0, end = 0;
-    while (start < Math.min(name.length, other.length) && name[start] === other[start]) start++;
-    while (end < Math.min(name.length, other.length) - start && name.at(-1 - end) === other.at(-1 - end)) end++;
-    while (start && /[a-z0-9]/i.test(name[start - 1])) start--;
-    while (end && /[a-z0-9]/i.test(name[name.length - end])) end--;
-    code.append(name.slice(0, start), node('mark', '', name.slice(start, name.length - end)), name.slice(name.length - end));
-    return code;
-  }
-
-  function detail(result, row, example, onInspect) {
-    const added = row.status === 'added';
-    const selected = added ? null : core.select(result, row.name);
-    const status = added ? 'new' : selected.status;
-    const candidates = selected?.candidates || [];
-    const outer = node('div', 'detail ' + status);
-    const head = node('div', 'detail-head');
-    const title = node('strong', 'detail-title', t(status));
-    const hint = example && window.LensExamples[example].file === row.name ? example : added ? 'newHintFile' : status + 'Hint';
-    head.append(icon({ review: 'swap', missing: 'alert', match: 'checkring', new: 'add' }[status]),
-      title, node('span', 'detail-hint', t(hint)));
-    const block = node('div', 'diff');
-    function line(kind, caption, name, other, release, copyLink = false) {
-      const div = node('div', 'file-line ' + kind);
-      const meta = release ? inventory.metadata(release, name) : {};
-      const sign = kind === 'lost' ? '−' : kind === 'gain' ? '+' : '·';
-      div.append(node('span', 'sign', sign), node('span', 'caption', t(caption)), diff(name, other));
-      const actions = node('div', 'line-actions');
-      if (Number.isFinite(meta.size)) {
-        const size = node('span', 'bytes', bytes(meta.size));
-        size.title = meta.size + ' B';
-        actions.append(size);
-      }
-      if (meta.digest) {
-        const hash = button('hash', 'SHA-256', 'copy', () => copy(meta.digest.slice(7)));
-        label(hash, t('copyDigest') + ' · ' + meta.digest.slice(7));
-        actions.append(hash);
-      }
-      const action = copyLink ? button('icon', t('copyURL'), 'link', () =>
-        copy(core.assetURL(result.repo, release.tag, name), 'urlDone')) :
-        button('icon', t('copyFile'), 'copy', () => copy(name));
-      actions.append(action);
-      div.append(actions);
-      block.append(div);
-    }
-    if (!added && !candidates.length) line('old', 'base', row.name, null, result.before);
-    if (row.present) line('gain', 'actual', row.expected, null, result.after, true);
-    else {
-      line('lost', 'expected', row.expected, candidates[0], null);
-      for (const name of candidates) line('gain', 'candidate', name, row.expected, result.after);
-    }
-    const foot = node('div', 'detail-bottom');
-    const link = anchor(result.after.url, t('seeRelease'), 'text-link');
-    link.append(icon('external'));
-    foot.append(link);
-    if (result.after.publishedAt) foot.append(node('span', '', t('published', ui.date(result.after.publishedAt))));
-    if (onInspect && !added) foot.append(button('text-link push', t('openAsset'), 'link', () => onInspect(row.name)));
-    outer.append(head, block, foot);
-    return outer;
-  }
 
   class Table {
     constructor(onInspect) {
       this.onInspect = onInspect;
       this.selected = new Set();
+      this.seen = new Set();
       this.shown = [];
-      $('filter').addEventListener('input', () => this.change({ search: $('filter').value }));
-      $('mini-select').addEventListener('change', () => {
-        $('select-page').checked = $('mini-select').checked;
-        $('select-page').dispatchEvent(new Event('change'));
+      this.small = matchMedia('(max-width: 880px)');
+      this.small.addEventListener('change', () => { if (this.result) this.dock(); });
+      this.map = new window.LensMap((row, group) => {
+        if (row) this.locate(row);
+        else {
+          this.reset(group);
+          this.focusFile();
+        }
       });
-      $('mini-sort').addEventListener('change', () => {
-        const [sort, dir] = $('mini-sort').value.split(':');
+      $('all-group').onclick = () => this.change({ group: 'all' });
+      $('filter').addEventListener('input', () => this.change({ search: $('filter').value }));
+      $('sort').addEventListener('change', () => {
+        const [sort, dir] = $('sort').value.split(':');
         this.change({ sort, dir: Number(dir) });
       });
-      for (const id of inventory.facets) $(id).addEventListener('change', () => this.change({ [id]: $(id).value }));
-      for (const id of ['reset-search', 'reset-filters']) $(id).addEventListener('click', () => this.reset());
-      $$('[data-sort]').forEach(btn => btn.addEventListener('click', () => {
-        const sort = btn.dataset.sort;
-        const dir = this.query.sort === sort ? -this.query.dir : 1;
-        this.change({ sort, dir });
-      }));
-      $('prev').addEventListener('click', () => this.paginate(-1));
-      $('next').addEventListener('click', () => this.paginate(1));
+      for (const id of facets) $(id).addEventListener('change', () => this.change({ [id]: $(id).value }));
+      for (const id of ['reset-search', 'reset-filters']) $(id).addEventListener('click', () => {
+        this.reset();
+        if (id === 'reset-search') $('filter').focus();
+      });
+      $('prev').onclick = () => this.paginate(-1);
+      $('next').onclick = () => this.paginate(1);
+      $('file-prev').onclick = () => this.step(-1);
+      $('file-next').onclick = () => this.step(1);
+      $('collapse').onclick = () => this.collapse();
+      $('pair-view').onclick = () => {
+        if (this.open != null) this.collapse();
+        else if (this.shown.length) this.expand(this.shown.find(r => r.id === this.last) || this.shown[0]);
+      };
       $('page-size').addEventListener('change', () => {
         pageSize = Number($('page-size').value);
         ui.write('pageSize', String(pageSize));
-        this.change({});
+        this.page = Math.floor(Math.max(0, this.matches.findIndex(r => r.id === this.open)) / pageSize);
+        this.render();
       });
       $('select-page').addEventListener('change', e => {
         for (const row of this.shown) this.selected[e.target.checked ? 'add' : 'delete'](row.id);
@@ -112,81 +59,94 @@ window.LensTable = (() => {
       $('clear-selection').addEventListener('click', () => {
         this.selected.clear();
         this.updateSelection();
-        ($('select-page').offsetWidth ? $('select-page') : $('mini-select')).focus();
+        $('select-page').focus();
       });
       $('copy-selection').addEventListener('click', () =>
         copy(this.selection().map(row => row.name || row.expected).join('\n')));
       $('save-selection').addEventListener('click', () => this.download(this.selection()));
     }
 
-    start(result, example, preferred = '') {
+    start(result, example, preferred, imported) {
       this.result = result;
       this.example = example;
+      this.imported = imported;
+      this.paired = false;
       this.query = { group: 'all', search: '', sort: '', dir: 1 };
       this.page = 0;
+      this.choice = 0;
       this.selected.clear();
+      this.seen.clear();
       this.rows = inventory.entries(result);
       const rank = { unmatched: 1, added: 2, matched: 3 };
       const score = row => preferred && row.name === preferred ? 0 : rank[row.status];
       this.rows.sort((a, b) => score(a) - score(b));
-      this.open = !result.selection && preferred ? this.rows.find(row => row.name === preferred)?.id : null;
+      this.last = this.open = this.rows[0]?.id ?? null;
       this.draw();
     }
 
     switchScope(result) {
       this.result = result;
-      this.open = null;
+      this.choice = 0;
       this.draw();
+      if (result.selection) this.locate(this.rows.find(r => r.name === result.selection.name), false);
     }
 
     draw() {
       $('filter').value = this.query.search;
-      $('mini-sort').replaceChildren(new Option(t('priority'), ':1'));
+      $('sort').replaceChildren(new Option(t('priority'), ':1'));
       for (const [key, title] of [['name', 'original'], ['expected', 'targetName'], ['size', 'delta'], ['status', 'status']]) {
-        $('mini-sort').append(new Option(t(title) + ' ↑', key + ':1'), new Option(t(title) + ' ↓', key + ':-1'));
+        $('sort').append(new Option(t(title) + ' ↑', key + ':1'), new Option(t(title) + ' ↓', key + ':-1'));
       }
       const { counts, selection } = this.result;
-      const totals = [this.rows.length, counts.missing, counts.added, counts.matched];
-      $('filters').replaceChildren(...groups.map((name, index) => {
-        const btn = button('tab ' + name, '', null, () => this.change({ group: name }));
+      $('pin').hidden = !selection;
+      if (selection) {
+        $('pin').replaceChildren(icon('link'), t('originalLink'), node('code', '', selection.name),
+          node('span', selection.present ? 'matched' : 'unmatched', t(selection.present ? 'matched' : 'unmatched')), icon('lens'));
+        $('pin').onclick = () => this.locate(this.rows.find(row => row.name === selection.name));
+      }
+      $('all-count').textContent = this.rows.length;
+      const totals = { unmatched: counts.missing, added: counts.added, matched: counts.matched };
+      $('filters').classList.toggle('large', Math.max(...Object.values(totals)) >= 100);
+      $('filters').replaceChildren(...Object.entries(totals).map(([name, count]) => {
+        const btn = button('metric ' + name, '', null, () => this.change({ group: this.query.group === name ? 'all' : name }));
         btn.dataset.group = name;
-        if (symbols[name]) btn.append(icon(symbols[name]));
-        btn.append(t(name), node('span', 'count', totals[index]));
+        const legend = node('span', 'legend');
+        legend.append(icon(name), t(name));
+        btn.append(node('span', 'value', count), legend);
+        if (!count) btn.classList.add('zero');
         return btn;
       }));
-      for (const id of inventory.facets) {
-        const values = [...new Set(this.rows.map(row => row[id]))].sort();
-        $(id).replaceChildren(new Option(t('any'), ''), ...values.map(v => new Option(v === 'other' ? t(v) : v, v)));
+      for (const id of facets) {
+        const values = id === 'seen' ? ['read', 'unread'] : [...new Set(this.rows.map(row => row[id]))].sort();
+        $(id).replaceChildren(new Option(t('any'), ''), ...values.map(v => new Option(v === 'other' || id === 'seen' ? t(v) : v, v)));
         $(id).value = this.query[id] || '';
       }
-      $('verdict').hidden = !selection;
-      $('verdict').replaceChildren();
-      if (selection) {
-        const row = this.rows.find(r => r.name === selection.name);
-        $('verdict').append(detail(this.result, row, this.example));
-      }
+      this.map.draw(this.rows, this.open);
       this.render();
     }
 
-    reset() {
+    reset(group = 'all') {
       $('filter').value = '';
-      for (const id of inventory.facets) $(id).value = '';
-      this.change({ group: 'all', platform: '', cpu: '', format: '', search: '' });
+      for (const id of facets) $(id).value = '';
+      this.change({ group, platform: '', cpu: '', format: '', seen: '', search: '' });
     }
 
     change(query) {
       Object.assign(this.query, query);
       this.page = 0;
-      this.open = null;
+      this.choice = 0;
       this.selected.clear();
-      this.render();
+      this.render(true);
     }
 
     paginate(step) {
       this.page += step;
-      this.open = null;
-      this.render();
-      $('inventory').scrollIntoView({ block: 'start' });
+      this.choice = 0;
+      this.render(true);
+      $('inventory').scrollIntoView({ block: 'nearest' });
+      if (this.shown.length && $('inventory').getBoundingClientRect().top < 0) {
+        $('inventory').scrollIntoView({ block: 'start' });
+      }
     }
 
     selection() { return this.rows.filter(row => this.selected.has(row.id)); }
@@ -201,56 +161,59 @@ window.LensTable = (() => {
       $('bulk').hidden = !count;
       $('selected').textContent = t('selected', count);
       const active = this.shown.filter(r => this.selected.has(r.id)).length;
-      for (const box of [$('select-page'), $('mini-select')]) {
-        box.disabled = !this.shown.length;
-        box.checked = active > 0 && active === this.shown.length;
-        box.indeterminate = active > 0 && active !== this.shown.length;
-      }
+      const box = $('select-page');
+      box.disabled = !this.shown.length;
+      box.checked = active > 0 && active === this.shown.length;
+      box.indeterminate = active > 0 && active !== this.shown.length;
+      $('names').classList.toggle('picking', count > 0);
       for (const input of $$('#names input[type=checkbox]')) {
         input.checked = this.selected.has(Number(input.value));
-        input.closest('tr').classList.toggle('selected', input.checked);
+        input.closest('.asset-row').classList.toggle('selected', input.checked);
       }
     }
 
-    render() {
-      $('mini-sort').value = this.query.sort + ':' + this.query.dir;
-      const matches = inventory.filtered(this.rows, this.query);
+    render(first = false) {
+      $('sort').value = this.query.sort + ':' + this.query.dir;
+      $('order-label').textContent = this.query.sort ? $('sort').selectedOptions[0].textContent : t('orderShort');
+      $('sort').parentNode.classList.toggle('active', !!this.query.sort);
+      const matches = this.matches = inventory.filtered(this.rows, this.query)
+        .filter(row => !this.query.seen || (this.query.seen === 'read') === this.seen.has(row.id));
+      this.page = Math.max(0, Math.min(this.page, Math.ceil(matches.length / pageSize) - 1));
       const offset = this.page * pageSize;
       this.shown = matches.slice(offset, offset + pageSize);
-      for (const tab of $$('#filters button')) tab.setAttribute('aria-pressed', String(tab.dataset.group === this.query.group));
+      for (const tab of $$('[data-group]')) tab.setAttribute('aria-pressed', String(tab.dataset.group === this.query.group));
       $('chips').replaceChildren();
-      for (const id of inventory.facets) {
-        if (!this.query[id]) continue;
+      for (const id of ['group', ...facets]) {
+        if (!this.query[id] || this.query[id] === 'all') continue;
         const chip = button('chip', '', null, () => {
-          $(id).value = '';
-          this.change({ [id]: '' });
+          if (id !== 'group') $(id).value = '';
+          this.change({ [id]: id === 'group' ? 'all' : '' });
           $('refine').focus();
         });
-        chip.append(t(id) + ' · ' + $(id).selectedOptions[0].textContent, icon('close'));
+        chip.dataset.facet = id;
+        chip.append(id === 'group' ? t(this.query.group) : t(id === 'seen' ? 'reading' : id) + ' · ' + $(id).selectedOptions[0].textContent, icon('close'));
         $('chips').append(chip);
       }
       $('chips').hidden = !$('chips').childElementCount;
-      $('refine').classList.toggle('active', !$('chips').hidden);
-      for (const btn of $$('[data-sort]')) {
-        const active = btn.dataset.sort === this.query.sort;
-        if (active) btn.parentNode.setAttribute('aria-sort', this.query.dir === 1 ? 'ascending' : 'descending');
-        else btn.parentNode.removeAttribute('aria-sort');
-        btn.querySelector('svg').replaceWith(icon(active ? 'up' : 'sort'));
-      }
+      $('refine').classList.toggle('active', facets.some(key => this.query[key]));
       $('count').textContent = t('range', matches.length ? offset + 1 : 0, offset + this.shown.length, matches.length);
       $('next').disabled = offset + this.shown.length >= matches.length;
       $('prev').disabled = this.page === 0;
       $('no-files').hidden = !!this.shown.length;
-      $('names').replaceChildren(...this.shown.map(row => this.makeRow(row)));
-      const current = this.shown.find(row => row.id === this.open);
-      if (current) this.expand(current);
+      $('pair-view').disabled = !this.shown.length;
+      $('dock').append($('inspector'));
+      $('names').replaceChildren(...this.shown.map((row, index) => this.makeRow(row, offset + index)));
+      const current = !first && this.shown.find(row => row.id === this.open);
+      if (this.shown.length && !this.paired) this.expand(current || this.shown[0], current ? this.choice : 0);
+      else this.collapse(false);
       this.updateSelection();
     }
 
-    makeRow(row) {
-      const tr = node('tr', 'asset-row ' + row.status);
-      tr.id = 'file-' + row.id;
-      const tick = node('td', 'tick');
+    makeRow(row, index) {
+      const item = node('li', 'asset-row ' + row.status);
+      item.id = 'file-' + row.id;
+      item.classList.toggle('viewed', this.seen.has(row.id));
+      const tick = node('label', 'tick');
       const box = node('input');
       box.type = 'checkbox';
       box.value = String(row.id);
@@ -259,82 +222,150 @@ window.LensTable = (() => {
         this.selected[box.checked ? 'add' : 'delete'](row.id);
         this.updateSelection();
       });
-      tick.append(box);
-      const original = node('td', 'filename before');
-      const target = node('td', 'filename after');
+      const indexLabel = node('span', 'number', String(index + 1).padStart(2, '0'));
+      indexLabel.setAttribute('aria-hidden', 'true');
+      tick.append(indexLabel, box);
+      const toggle = button('expand', '', null, () => {
+        if (row.id === this.open) this.collapse();
+        else {
+          this.expand(row);
+          if (this.small.matches) this.reveal();
+        }
+      });
+      const original = node('span', 'filename before');
+      const target = node('span', 'filename after');
       original.dataset.column = t('original');
       target.dataset.column = t('targetName');
-      if (row.name) original.append(node('code', '', row.name));
+      if (row.name) original.append(inspector.filename(tokens(row.name, this.result.before.tag)));
       else original.append(node('span', 'dash', '—'));
-      if (row.present) target.append(node('code', '', row.expected));
+      if (row.present) target.append(inspector.filename(tokens(row.expected, this.result.after.tag)));
       else target.append(node('span', 'absent', t('notFound')));
-      const delta = node('td', 'size-col', row.size === null ? '—' :
+      const delta = node('span', 'delta', row.size === null ? '' :
         (row.size > 0 ? '+' : row.size < 0 ? '−' : '') + bytes(Math.abs(row.size)));
       if (row.size !== null) delta.title = bytes(row.before.size) + ' → ' + bytes(row.after.size);
-      const state = node('td', 'state-col');
-      const badge = node('span', 'status ' + row.status);
-      badge.append(icon(symbols[row.status]), t(row.status));
-      state.append(badge);
-      const more = node('td', 'more-col');
-      const toggle = button('icon expand', t('inspect') + ' · ' + (row.name || row.expected), 'forward', () => this.toggle(row));
+      const state = node('span', 'state', t(row.status));
+      const glyph = icon(row.status);
+      const seen = node('span', 'view-mark');
+      seen.append(icon('check'));
+      toggle.append(glyph, original, target, delta, state, seen);
+      toggle.prepend(node('span', 'sr-only', t('inspect') + ' '));
+      if (this.seen.has(row.id)) toggle.append(node('span', 'sr-only', t('read')));
       toggle.setAttribute('aria-expanded', 'false');
-      more.append(toggle);
-      tr.append(tick, original, target, delta, state, more);
-      tr.addEventListener('click', e => {
-        if (!e.target.closest('.tick,button') && !window.getSelection()?.toString()) this.toggle(row);
-      });
-      return tr;
+      toggle.title = [row.name, row.present ? row.expected : t('notFound')].filter(Boolean).join(' → ');
+      toggle.onpointerenter = e => { if (e.pointerType === 'mouse') this.map.pointAt(row.id); };
+      toggle.onpointerleave = () => this.map.pointAt(null);
+      item.append(tick, toggle);
+      return item;
     }
 
-    collapse() {
-      const opened = $('names').querySelector('.open');
-      if (!opened) return false;
-      const btn = opened.querySelector('button');
-      btn.setAttribute('aria-expanded', 'false');
-      btn.removeAttribute('aria-controls');
-      opened.classList.remove('open');
-      if ($('expanded-file')?.contains(document.activeElement)) btn.focus({ preventScroll: true });
-      $('expanded-file')?.remove();
+    dock() {
+      const inline = this.small.matches && this.open != null;
+      const host = inline ? $('file-' + this.open) : $('dock');
+      if (host && $('inspector').parentElement !== host) host.append($('inspector'));
+      $('columns').hidden = this.open != null || !this.shown.length;
+      $('inspector').hidden = this.open == null;
+      $('review').classList.toggle('paired', this.open == null);
+      $('pair-view').setAttribute('aria-pressed', String(this.open == null));
+      label($('pair-view'), t(this.open == null ? 'withInspector' : 'pairView'));
+      for (const r of this.shown) {
+        const item = $('file-' + r.id);
+        const active = r.id === this.open;
+        item.classList.toggle('open', active);
+        const btn = item.querySelector('.expand');
+        btn.setAttribute('aria-expanded', String(active));
+        if (active) btn.setAttribute('aria-controls', 'inspector');
+        else btn.removeAttribute('aria-controls');
+      }
+      this.map.highlight(this.open);
+    }
+
+    collapse(explicit = true) {
+      if (explicit && this.open == null) return false;
+      if (explicit) {
+        this.paired = true;
+        if ($('inspector').contains(document.activeElement)) this.focusFile();
+      }
       this.open = null;
+      this.dock();
+      for (const id of ['verdict', 'expanded-file']) {
+        $(id).hidden = true;
+        $(id).replaceChildren();
+      }
       return true;
     }
 
-    expand(row) {
-      const parent = $('file-' + row.id);
-      const tr = node('tr', 'expanded-row');
-      tr.id = 'expanded-file';
-      const cell = node('td');
-      cell.colSpan = 6;
-      cell.append(detail(this.result, row, this.example, this.result.selection?.name === row.name ? null : this.onInspect));
-      tr.append(cell);
-      parent.classList.add('open');
-      parent.querySelector('button').setAttribute('aria-expanded', 'true');
-      parent.querySelector('button').setAttribute('aria-controls', tr.id);
-      parent.after(tr);
-      this.open = row.id;
+    expand(row, choice = 0) {
+      this.last = this.open = row.id;
+      this.paired = false;
+      this.choice = choice;
+      const index = this.matches.indexOf(row);
+      const { selection } = this.result;
+      $('position').textContent = (index + 1) + ' / ' + this.matches.length;
+      $('file-prev').disabled = index < 1;
+      $('file-next').disabled = index === this.matches.length - 1;
+      this.dock();
+      const isPin = selection?.name === row.name;
+      const panel = $(isPin ? 'verdict' : 'expanded-file');
+      const spare = $(isPin ? 'expanded-file' : 'verdict');
+      spare.hidden = true;
+      spare.replaceChildren();
+      panel.hidden = false;
+      panel.replaceChildren(inspector.detail({
+        result: this.result, row, example: this.example, imported: this.imported, choice,
+        onInspect: isPin ? null : this.onInspect, seen: this.seen.has(row.id), onRead: () => this.toggleRead(),
+        onChoose: next => { this.expand(row, next); panel.querySelector('.candidate-choice').focus(); },
+      }));
+      $('item-announcement').textContent = [row.name || row.expected, panel.querySelector('.detail-title').textContent,
+        $('position').textContent].join(' · ');
     }
 
-    toggle(row) {
-      const same = row.id === this.open;
-      this.collapse();
-      if (!same) {
-        this.expand(row);
-        const bounds = $('expanded-file').getBoundingClientRect();
-        if (bounds.top < 90 || bounds.bottom > innerHeight) $('file-' + row.id).scrollIntoView({ block: 'center' });
+    toggleRead() {
+      if (this.open == null) return;
+      const focused = $('inspector').contains(document.activeElement);
+      const old = this.open;
+      this.seen[this.seen.has(old) ? 'delete' : 'add'](old);
+      if (this.query.seen) this.selected.delete(old);
+      this.render();
+      if (!this.shown.length) return $('reset-search').focus();
+      if (focused) $('inspector').querySelector('.read-state').focus({ preventScroll: true });
+      else this.focusFile();
+    }
+
+    focusFile() {
+      const item = this.open == null ? $('names').querySelector('.expand') : $('file-' + this.open)?.querySelector('.expand');
+      item?.focus({ preventScroll: true });
+    }
+
+    reveal() {
+      const row = $('file-' + this.open);
+      if (!row) return;
+      const rect = row.querySelector('.expand').getBoundingClientRect();
+      if (this.small.matches && (rect.top > innerHeight * 0.3 || rect.top < 0)) {
+        row.scrollIntoView({ block: 'start' });
+      } else if (rect.top < 0 || rect.bottom > innerHeight) {
+        row.scrollIntoView({ block: 'nearest' });
       }
     }
 
+    locate(row, focus = true) {
+      if (!row) return;
+      if (!this.matches.includes(row)) this.reset();
+      const next = this.matches.indexOf(row);
+      this.paired = false;
+      this.choice = 0;
+      if (!this.shown.includes(row)) {
+        this.page = Math.floor(next / pageSize);
+        this.open = row.id;
+        this.render();
+      } else this.expand(row);
+      if (focus) { this.focusFile(); this.reveal(); }
+    }
+
     step(dir) {
-      const list = inventory.filtered(this.rows, this.query);
-      if (!list.length) return;
-      const cur = list.findIndex(row => this.open === row.id);
-      const next = cur < 0 ? this.page * pageSize : Math.max(0, Math.min(list.length - 1, cur + dir));
-      this.page = Math.floor(next / pageSize);
-      this.open = list[next].id;
-      this.render();
-      const el = $('file-' + this.open);
-      el.querySelector('button').focus({ preventScroll: true });
-      el.scrollIntoView({ block: 'center' });
+      if (!this.matches.length) return;
+      const cur = this.matches.findIndex(row => this.open === row.id);
+      const next = cur < 0 ? this.page * pageSize : Math.max(0, Math.min(this.matches.length - 1, cur + dir));
+      this.locate(this.matches[next]);
     }
   }
   return Table;
