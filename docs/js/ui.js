@@ -49,22 +49,27 @@ window.LensUI = (() => {
       return true;
     } catch { return false; }
   }
-  let lang = read('lang', navigator.language).startsWith('zh') ? 'zh' : 'en';
+  // Only a language the user chose should override the English first run.
+  let lang = ['zh', 'zh-CN'].includes(read('lang', 'en')) ? 'zh' : 'en';
   const t = (key, ...args) => window.LensCopy(lang, key, ...args);
   function translate() {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     document.title = t('page');
     $$('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
     $$('[data-label]').forEach(el => label(el, t(el.dataset.label)));
+    label($('toggle-nav'), 'ReleaseLens · ' + t('toggleNav'));
+    label($('command'), t('commands') + ' · ' + $('mod-key').textContent);
     $('language').querySelector('span').textContent = lang === 'zh' ? 'EN' : '中文';
     label($('language'), t('language'));
+    $('command-search').placeholder = t('lookupAction');
     $('filter').placeholder = t('search');
     $('tag-query').placeholder = t('searchTags');
+    $('films').href = 'https://lance-gan.github.io/ReleaseLens/watch/?film=demo&lang=' + lang;
     $('readme').href = 'https://github.com/Lance-Gan/ReleaseLens' +
       (lang === 'zh' ? '/blob/main/README.zh-CN.md' : '#readme');
     $('guide-data').textContent = t(document.documentElement.dataset.service ? 'localPrivacy' : 'privacy');
     $('keylist').replaceChildren();
-    for (const [key, desc] of [['⌘ / Ctrl ↵', 'run'], ['/', 'focus'], ['J / K', 'step'], ['V', 'reviewToggle'], ['Esc', 'collapse'], ['?', 'guide']]) {
+    for (const [key, desc] of [['⌘ / Ctrl K', 'commands'], ['⌘ / Ctrl ↵', 'run'], ['[ / ]', 'changes'], ['/', 'focus'], ['J / K', 'step'], ['V', 'reviewToggle'], ['Esc', 'collapse'], ['?', 'guide']]) {
       const row = node('div');
       row.append(node('kbd', '', key), t(desc));
       $('keylist').append(row);
@@ -78,7 +83,7 @@ window.LensUI = (() => {
   }
   function paintTheme() {
     const dark = document.documentElement.dataset.theme === 'dark';
-    $('theme').replaceChildren(icon(dark ? 'sun' : 'moon'));
+    $('theme').replaceChildren(icon(dark ? 'sun' : 'moon'), node('span', 'sr-only', t(dark ? 'themeLight' : 'themeDark')));
     label($('theme'), t(dark ? 'themeLight' : 'themeDark'));
   }
   $('theme').addEventListener('click', () => {
@@ -130,18 +135,22 @@ window.LensUI = (() => {
   function closeMenus(focus = false) {
     const trigger = document.querySelector('.pop-anchor > button[aria-expanded="true"]');
     if (!trigger) return false;
+    $('main').inert = false;
     trigger.setAttribute('aria-expanded', 'false');
     $(trigger.getAttribute('aria-controls')).hidden = true;
     if (focus) trigger.focus();
     return true;
   }
-  for (const id of ['refine', 'export', 'choose-demo', 'toggle-nav']) {
+  for (const id of ['refine', 'view-options', 'export', 'choose-demo', 'toggle-nav']) {
     const trigger = $(id);
     const panel = $(trigger.getAttribute('aria-controls'));
     trigger.addEventListener('click', () => {
       const open = panel.hidden;
       closeMenus();
       if (open) {
+        // A compact rail menu covers the controls below it. Close it with
+        // Escape or a tap outside before those obscured controls can fire.
+        if (phone.matches && trigger.closest('.masthead')) $('main').inert = true;
         panel.hidden = false;
         trigger.setAttribute('aria-expanded', 'true');
         (panel.querySelector('[aria-current="page"],[aria-pressed="true"]') ||
@@ -151,7 +160,6 @@ window.LensUI = (() => {
     panel.addEventListener('click', e => { if (e.target.closest('button')) closeMenus(true); });
     panel.addEventListener('keydown', e => {
       if (e.target.tagName !== 'BUTTON' || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-      if (panel === $('nav-list') && !narrow.matches) return;
       const items = [...panel.querySelectorAll('button:enabled')];
       const index = items.indexOf(e.target);
       const dir = e.key === 'ArrowDown' ? 1 : -1;
@@ -183,18 +191,22 @@ window.LensUI = (() => {
   }));
   $('skip').addEventListener('click', e => { e.preventDefault(); $('main').focus(); });
 
-  const narrow = matchMedia('(max-width: 960px)');
-  function nav() {
+
+  // Retain one set of controls (and one tab stop per action). On a phone
+  // the low-frequency controls travel into the two existing menus.
+  const phone = matchMedia('(max-width: 540px)');
+  function fitRail() {
     closeMenus();
-    $('nav-list').hidden = narrow.matches;
-    $('nav-list').classList.toggle('popup', narrow.matches);
-    $('toggle-nav').hidden = !narrow.matches;
+    const before = phone.matches ? $('open-report') : $('language');
+    before.before($('help'), $('theme'));
+    if (phone.matches) $('export-list').prepend($('bookmark'), $('share'));
+    else $('tools').prepend($('bookmark'), $('share'));
   }
-  narrow.addEventListener('change', nav);
-  nav();
+  phone.addEventListener('change', fitRail);
+  fitRail();
 
   return Object.freeze({
-    $, $$, t, node, icon, button, label, anchor, read, write, copy, toast, download, bytes, date, nav,
+    $, $$, t, node, icon, button, label, anchor, read, write, copy, toast, download, bytes, date,
     translate, switchLanguage, closeMenus, get lang() { return lang; },
   });
 })();

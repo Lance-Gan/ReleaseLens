@@ -1,6 +1,6 @@
 {
   "name": "@lance-gan/releaselens",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Compare GitHub release assets and catch filename changes in the browser, CLI, CI and a self-hosted API.",
   "type": "commonjs",

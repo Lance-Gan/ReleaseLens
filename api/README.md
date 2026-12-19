@@ -9,9 +9,9 @@ From a checkout with Node.js 22 or later, run `npm start`. Open [127.0.0.1:4173]
 For a container, build from the repository root and bind only to loopback for local use.
 
 ```sh
-docker build -t releaselens:0.3.0 .
+docker build -t releaselens:0.4.0 .
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
-  -p 127.0.0.1:4173:4173 releaselens:0.3.0
+  -p 127.0.0.1:4173:4173 releaselens:0.4.0
 ```
 
 ## Deployment boundary

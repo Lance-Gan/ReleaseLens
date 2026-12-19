@@ -31,6 +31,20 @@
     return release.info && Object.hasOwn(release.info, name) ? release.info[name] : {};
   }
 
+  // Use unique published files for both totals. Missing measurements must
+  // never look like zero-byte assets, especially on an imported report.
+  function totalSize(release) {
+    const info = Object.values(release.info || {});
+    if (info.length !== release.count) return null;
+    let total = 0;
+    for (const item of info) {
+      if (!Number.isSafeInteger(item?.size) || item.size < 0) return null;
+      total += item.size;
+      if (!Number.isSafeInteger(total)) return null;
+    }
+    return total;
+  }
+
   function entries(result) {
     const rows = result.rows.map(row => {
       const before = metadata(result.before, row.name);
@@ -78,5 +92,5 @@
       ]),
     ]);
   }
-  return Object.freeze({ describe, entries, filtered, metadata, facets, csv });
+  return Object.freeze({ describe, entries, filtered, metadata, totalSize, facets, csv });
 });

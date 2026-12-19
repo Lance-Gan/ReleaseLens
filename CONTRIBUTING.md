@@ -20,9 +20,17 @@ npm run test:container
 
 The type check covers the comparison engine, filename tokens, release paths and their shared contracts. It also runs automatically before `npm run test:browser`.
 
-The browser suite uses fixtures and loopback servers. Build the portable file first. Chromium also runs automated accessibility checks. Check focus order, screen-reader announcements and zoom manually when changing an interaction. The container smoke test needs Docker and a Node 24 base image. The test starts an isolated container on a read-only filesystem without an external network.
+The surface tests check endpoint alignment after resizing and scrolling, visibility of candidate evidence, keyboard navigation and restoration of the original filter. The browser suite uses fixtures and loopback servers. Build the portable file first. Chromium also runs automated accessibility checks. Check focus order, screen-reader announcements and zoom manually when changing an interaction. The container smoke test needs Docker and a Node 24 base image. The test starts an isolated container on a read-only filesystem without an external network.
 
 `npm start` serves the UI and the metadata API at [127.0.0.1:4173](http://127.0.0.1:4173). To check the static mode, open `docs/index.html` without a server. The UI must keep working in both modes. The build output in `dist` stays out of Git.
+
+## Film and guide checks
+
+Both READMEs link to the static player under `docs/watch/`. The API server, container and portable app leave the films out of their payloads. The help dialog links to the hosted walkthrough. The app never needs to fetch a movie to compare files.
+
+- Open `docs/watch/index.html` to check both films, their chapter lists, transcripts and language links. Serve `docs/` with a local static server to check WebVTT captions, which browsers may block on file URLs. Try a narrow viewport and a keyboard-only session.
+- Keep `timeline.js`, the English and Chinese cues, artwork and links in sync. Use the real app and public release inventories for captures. Reopen both reports in `examples/` and check the expected counts documented in the guide.
+- For a release, decode the full H.264/AAC movies, check the starts of chapters, verify subtitle tracks in the 1080p downloads and test the published timestamp links. Verify every release asset against the checksum file.
 
 ## Code map
 
@@ -33,7 +41,10 @@ The browser suite uses fixtures and loopback servers. Build the portable file fi
 | `docs/js/checks.js` | Validation, pinning, batch execution and release reuse |
 | `docs/js/artifacts.js`, `docs/js/report.js` | Validated JSON replay, workflow snippets, Markdown, CSV and errors |
 | `docs/js/inventory.js`, `docs/js/table.js` | File queries, sorting, selection and review navigation |
-| `docs/js/evidence.js`, `docs/js/map.js`, `docs/js/inspector.js` | Token comparison, release paths, file evidence and local SHA-256 checks |
+| `docs/js/layout.js`, `docs/js/map.js`, `docs/js/plane.js` | Independent release axes, windowed file controls and interactive SVG paths |
+| `docs/js/evidence.js`, `docs/js/inspector.js` | Literal names, token differences, size comparison and local SHA-256 checks |
+| `docs/js/commands.js` | Keyboard command search and file navigation |
+| `docs/watch/`, `media/` | Player, captions, chapter timings, web movies and guide screenshots |
 | `types/model.d.ts`, `tsconfig.json` | Shared comparison types and static checks |
 | `docs/js/ui.js`, `docs/js/workflow.js`, `docs/js/app.js` | Shared controls, local storage, navigation and async UI state |
 | `lib/service.js`, `scripts/serve.js`, `api/` | Bounded self-hosted service, HTTP contract and deployment instructions |

@@ -5,7 +5,8 @@ const core = require('../docs/js/engine.js');
 const report = require('../docs/js/report.js');
 const examples = require('../docs/js/examples.js');
 const inventory = require('../docs/js/inventory.js');
-const { tokens, difference, architectureText, map } = require('../docs/js/evidence.js');
+const { arrange, windowed } = require('../docs/js/layout.js');
+const { tokens, difference, architectureText } = require('../docs/js/evidence.js');
 const literal = parts => parts.map(p => p.text).join('');
 const changed = parts => literal(parts.filter(p => p.changed));
 
@@ -45,47 +46,106 @@ test('token comparison isolates a candidate architecture label and separate edit
   assert.ok(!Object.hasOwn(a[0], 'changed'));
 });
 
-test('connections reconcile both releases including many-to-one projections and unconnected candidates', () => {
+test('each projected name has the correct endpoints and each target appears exactly once', () => {
   for (const id of Object.keys(examples)) {
     const result = report.demo(id);
     const rows = inventory.entries(result);
-    const model = map(rows);
-    assert.equal(model.before, result.before.count);
-    assert.equal(model.after, result.after.count);
-    assert.equal(model.traces.length, rows.length);
-    assert.equal(new Set(model.traces.map(t => t.end).filter(x => x !== null)).size, result.after.count);
-    for (const { status, start, end } of model.traces) {
-      assert.equal(start === null, status === 'added');
-      assert.equal(end === null, status === 'unmatched');
+    for (const groupBy of ['format', 'platform', 'none']) for (const height of [30, 38, 46]) {
+      const model = arrange(rows, { groupBy, height });
+      assert.equal(model.bands.reduce((n, g) => n + g.count.before, 0), result.before.count);
+      assert.equal(model.bands.reduce((n, g) => n + g.count.after, 0), result.after.count);
+      assert.equal(model.targets.size, result.after.count);
+      assert.equal(model.routes.length, rows.length);
+      assert.equal(new Set(model.routes.map(t => t.right).filter(x => x !== null)).size, result.after.count);
+      const sequence = (key, size) => assert.deepEqual(
+        [...new Set(model.routes.map(r => r[key]).filter(n => n !== null))].sort((a, b) => a - b),
+        Array.from({ length: size }, (_, i) => i + 1));
+      sequence('sourceNo', result.before.count);
+      sequence('targetNo', result.after.count);
+      for (const { row, left, right, group, ownsRight, index } of model.routes) {
+        assert.equal(left === null, row.status === 'added');
+        assert.equal(right === null, row.status === 'unmatched');
+        assert.equal(model.byId.get(row.id), model.routes[index]);
+        assert.equal(ownsRight, model.targets.get(row.expected)?.row === row);
+        if (right !== null) assert.equal(model.targets.get(row.expected).right, right);
+        for (const y of [left, right]) if (y !== null) {
+          assert.ok(y >= group.y && y < group.bottom);
+          assert.equal((y - group.y) % height, height / 2);
+        }
+      }
     }
   }
-  const traces = map(inventory.entries(report.demo('bat'))).traces;
-  assert.equal(traces.find(t => t.rows[0].name === examples.bat.file).end, null);
-  assert.equal(traces.find(t => t.rows[0].expected === 'bat_0.27.0_i386.deb').start, null);
+  const model = arrange(inventory.entries(report.demo('bat')));
+  const deb = model.bands.find(b => b.title === '.deb');
+  assert.deepEqual(deb.count, { before: 8, after: 8, missing: 3, added: 3 });
+  assert.equal(model.routes.find(t => t.row.name === examples.bat.file).right, null);
+  assert.equal(model.targets.get('bat_0.27.0_i386.deb').left, null);
 });
 
-test('large maps have a bounded number of traces with no dropped rows, even with empty targets', () => {
+test('large comparisons window the paths without dropping rows even with an empty target', () => {
   const before = { tag: 'a', files: Array.from({ length: 2000 }, (_, i) => 'tool-' + i) };
   for (const files of [[], before.files.slice(0, 1200), before.files.map(n => n + '.new')]) {
     const rows = inventory.entries(core.compare({ repo: 'a/b', from: 'a', to: 'b' }, before, { tag: 'b', files }));
-    const model = map(rows, 32);
-    assert.ok(model.dense);
-    assert.ok(model.traces.length <= 32 * 4);
-    assert.equal(new Set(model.traces.flatMap(t => t.rows.map(r => r.id))).size, rows.length);
-    assert.ok(model.traces.every(t => [t.start, t.end].every(n => n === null || (n >= 0 && n <= 1))));
+    const model = arrange(rows, { groupBy: 'none' });
+    // A complete replacement uses both inventories at once.
+    assert.equal(model.height, before.files.length * model.pitch);
+    assert.equal(new Set(model.routes.map(t => t.row.id)).size, rows.length);
+    assert.ok(model.routes.every(t => [t.left, t.right].every(n => n === null || (n >= 0 && n < model.height))));
+    const seen = new Set();
+    for (let offset = 0; offset < model.height; offset += 740) {
+      const view = windowed(model, offset, 740);
+      assert.ok(view.routes.length < 128);
+      for (const route of view.routes) seen.add(route.row.id);
+    }
+    assert.equal(seen.size, rows.length);
   }
 });
 
-test('dense paths always reserve separate stops for isolated changes', () => {
+test('isolated additions and missing names never get a solid path on any block size', () => {
   const files = Array.from({ length: 1999 }, (_, i) => 'tool-' + i);
   const rows = inventory.entries(core.compare({ repo: 'a/b', from: 'a', to: 'b' },
     { tag: 'a', files: ['removed', ...files] }, { tag: 'b', files: [...files, 'new'] }));
-  for (const limit of [2, 12, 55, 60, 2000]) {
-    const { traces } = map(rows, limit);
-    const missing = traces.find(t => t.status === 'unmatched');
-    const extra = traces.find(t => t.status === 'added');
-    assert.ok(traces.filter(t => t.status === 'matched').every(t =>
-      t.start > missing.start && t.end < extra.end));
+  for (const cap of [2, 12, 55, 60, 2000]) {
+    const { routes } = arrange(rows, { cap });
+    const missing = routes.find(t => t.row.status === 'unmatched');
+    const extra = routes.find(t => t.row.status === 'added');
+    assert.equal(extra.left, null);
+    assert.equal(missing.right, null);
+    assert.ok(routes.filter(t => t.row.status === 'matched').every(t =>
+      t.left !== missing.left && t.right !== extra.right));
+  }
+});
+
+test('a folded group preserves its counts and file ordinals on both sides', () => {
+  const rows = inventory.entries(report.demo('bat'));
+  const full = arrange(rows);
+  const [first] = full.bands;
+  const folded = arrange(rows, { folded: new Set([first.key]) });
+  assert.equal(folded.height, full.height - (first.bottom - first.y));
+  assert.deepEqual(folded.bands[0].count, first.count);
+  for (const route of full.routes) {
+    const after = folded.byId.get(route.row.id);
+    if (route.group === first) assert.equal(after, undefined);
+    else {
+      assert.equal(route.sourceNo, after.sourceNo);
+      assert.equal(route.targetNo, after.targetNo);
+    }
+  }
+});
+
+test('shared targets are not duplicated at group or window boundaries', () => {
+  const rows = Array.from({ length: 66 }, (_, id) => ({
+    id, name: 'source-' + id, expected: 'one', status: 'matched', present: true,
+    format: id % 2 ? '.zip' : '.deb', platform: id % 2 ? 'Linux' : 'Windows',
+  }));
+  for (const groupBy of ['format', 'platform', 'none']) {
+    const model = arrange(rows, { groupBy, cap: 2 });
+    assert.equal(model.targets.size, 1);
+    assert.equal(model.routes.filter(r => r.ownsRight).length, 1);
+    assert.ok(model.routes.every(r => r.shared === rows.length && r.right === model.routes[0].right));
+    const view = windowed(model, model.height / 2, 30);
+    assert.ok(view.routes.includes(model.routes.at(-1)));
+    assert.equal(model.routes[0].targetNo, 1);
   }
 });
 

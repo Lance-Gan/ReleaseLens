@@ -72,7 +72,18 @@ async function chooseDemo(page, id) {
   assert.ok(await page.isHidden('#demo-list'));
 }
 
-async function dashboard(page, base, calls) {
+async function workspaceMenu(page, name) {
+  await page.click('#toggle-nav');
+  await page.click('[data-page=' + name + ']');
+}
+
+async function pageSize(page, size) {
+  await page.click('#view-options');
+  await page.selectOption('#page-size', size);
+  await page.keyboard.press('Escape');
+}
+
+async function compare(page, base, calls) {
   await page.goto(base);
   await page.waitForSelector('#result:not([hidden])');
   const ids = await page.locator('[id]').evaluateAll(els => els.map(el => el.id));
@@ -81,7 +92,7 @@ async function dashboard(page, base, calls) {
   assert.equal(await page.textContent('.detail-title'), 'Possible rename');
   assert.equal(await page.textContent('.gain mark'), 'i386');
   assert.equal(await page.textContent('.lost mark'), 'i686');
-  assert.equal(await page.locator('.asset-row').count(), 10);
+  assert.equal(await page.locator('.asset-row').count(), 24);
   assert.equal(await page.locator('.detail .gain button[aria-label="Copy target URL"]').count(), 0);
   assert.ok(await page.locator('img').evaluateAll(imgs => imgs.every(img => img.complete && img.naturalWidth)));
   await page.click('.detail .fact-digest td:last-child .hash');
@@ -100,10 +111,12 @@ async function dashboard(page, base, calls) {
   assert.match(await page.textContent('#names'), /i386.deb/);
   await page.keyboard.press('Escape');
   await page.click('[data-facet=cpu]');
+  await pageSize(page, '10');
   await page.click('[data-group=matched]');
   await page.click('#next');
   assert.match(await page.textContent('#count'), /11–18/);
   await page.click('#prev');
+  const inspected = await page.getAttribute('.open', 'id');
   const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
   const names = () => page.locator('#names .before code').allTextContents();
   await page.selectOption('#sort', 'name:1');
@@ -113,6 +126,8 @@ async function dashboard(page, base, calls) {
   const desc = await names();
   assert.deepEqual(desc, desc.slice().sort(natural.compare).reverse());
   assert.notEqual(asc[0], desc[0]);
+  assert.equal(await page.getAttribute('.open', 'id'), inspected);
+  if (await page.isEnabled('#prev')) await page.click('#prev');
   await page.check('#select-page');
   await page.click('#next');
   await page.check('#names .asset-row:first-child input');
@@ -123,7 +138,7 @@ async function dashboard(page, base, calls) {
   assert.equal(csv.trim().split('\n').length, 12);
   await page.click('#clear-selection');
   assert.ok(await page.isHidden('#bulk'));
-  await page.selectOption('#page-size', '25');
+  await pageSize(page, '25');
   assert.equal(await page.locator('.asset-row').count(), 18);
   await page.keyboard.press('/');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'filter');
@@ -159,7 +174,7 @@ async function dashboard(page, base, calls) {
   await page.click('#export');
   await page.click('#integrate');
   await page.waitForSelector('#snippets[open]');
-  assert.match(await page.textContent('#snippet-yaml'), /Lance-Gan\/ReleaseLens@v0\.3\.0/);
+  assert.match(await page.textContent('#snippet-yaml'), /Lance-Gan\/ReleaseLens@v0\.4\.0/);
   await page.click('#copy-cli');
   assert.ok((await page.evaluate(() => window.testCopy)).includes(chosen));
   await page.keyboard.press('Escape');
@@ -253,7 +268,7 @@ async function workspace(page, base, calls, stub) {
   const previous = calls.length;
   await page.click('#bookmark');
   assert.equal(await page.getAttribute('#bookmark', 'aria-pressed'), 'true');
-  await page.click('[data-page=saved]');
+  await workspaceMenu(page, 'saved');
   assert.ok(page.url().endsWith('#saved'));
   await page.goBack();
   await page.waitForSelector('#compare-page:not([hidden])');
@@ -261,19 +276,21 @@ async function workspace(page, base, calls, stub) {
   await page.waitForSelector('#library-page:not([hidden])');
   assert.equal(await page.locator('#records .record').count(), 1);
   await page.click('#records .record-open');
+  assert.ok(await page.isHidden('#source-tag'));
+  assert.ok(await page.isHidden('#target-tag'));
   assert.ok(await page.isHidden('#result'));
   assert.equal(calls.length, previous);
-  await page.click('[data-page=history]');
+  await workspaceMenu(page, 'history');
   await page.check('#remember-history');
-  await page.click('[data-page=compare]');
+  await workspaceMenu(page, 'compare');
   await page.click('#run');
   await page.waitForSelector('#where.live');
-  await page.click('[data-page=history]');
+  await workspaceMenu(page, 'history');
   assert.equal(await page.locator('#records .record').count(), 1);
   await page.click('#clear-history');
   await page.click('#confirm-clear');
   assert.equal(await page.locator('#records .record').count(), 0);
-  await page.click('[data-page=saved]');
+  await workspaceMenu(page, 'saved');
   await page.click('#run-saved');
   assert.match(await page.inputValue('#manifest'), /v0\.27/);
   await page.fill('#manifest', 'sharkdp/bat v0.26.1 v0.27.0\ninvalid');
@@ -307,7 +324,7 @@ async function workspace(page, base, calls, stub) {
   await page.waitForSelector('#verdict .review');
   assert.equal(await page.textContent('#where'), 'Imported');
   assert.equal(calls.length, before + 2);
-  await page.click('[data-page=batch]');
+  await workspaceMenu(page, 'batch');
   stub.mode = 'rate';
   await page.click('#batch-run');
   await page.waitForSelector('#batch-results:not([hidden])');
@@ -318,7 +335,7 @@ async function workspace(page, base, calls, stub) {
   await chooseDemo(page, 'bat');
   await page.click('#language');
   assert.equal(await page.textContent('#verdict .detail-title'), '可能改名');
-  assert.equal(await page.getAttribute('.asset-row:first-child .before', 'data-column'), '原版文件');
+  assert.match(await page.locator('.asset-row .before').first().textContent(), /原文件/);
   await page.click('#theme');
   await page.goto(base);
   await page.reload();
@@ -336,6 +353,44 @@ async function workspace(page, base, calls, stub) {
   console.log('✓ Saved inputs, opt-in history, batch import, de-duplication, partial errors, clipboard fallback and Chinese dark mode');
 }
 
+async function languageChecks(browser, base) {
+  const page = await view(browser, { locale: 'zh-CN' });
+  const check = async (lang, title, next) => {
+    await page.waitForSelector('#expanded-file .detail-title');
+    assert.equal(await page.getAttribute('html', 'lang'), lang);
+    assert.equal(await page.textContent('#expanded-file .detail-title'), title);
+    assert.equal(await page.textContent('#language span'), next);
+    assert.equal(await page.getAttribute('#films', 'href'),
+      'https://lance-gan.github.io/ReleaseLens/watch/?film=demo&lang=' + (lang === 'en' ? 'en' : 'zh'));
+    assert.ok((await page.getAttribute('#readme', 'href')).endsWith(lang === 'en' ? '#readme' : '/README.zh-CN.md'));
+  };
+  try {
+    await page.goto(base);
+    assert.match(await page.evaluate(() => navigator.language), /^zh/);
+    await check('en', 'Possible rename', '中文');
+    assert.equal(await page.evaluate(() => localStorage.getItem('releaselens.lang')), null);
+    await page.click('#language');
+    await page.reload();
+    await check('zh-CN', '可能改名', 'EN');
+    await page.click('#language');
+    await page.reload();
+    await check('en', 'Possible rename', '中文');
+    await page.evaluate(() => localStorage.setItem('releaselens.lang', 'unexpected'));
+    await page.reload();
+    await check('en', 'Possible rename', '中文');
+    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('Storage disabled', 'SecurityError'); },
+    }));
+    await page.reload();
+    await check('en', 'Possible rename', '中文');
+    await page.click('#language');
+    await check('zh-CN', '可能改名', 'EN');
+    await page.reload();
+    await check('en', 'Possible rename', '中文');
+  } finally { await page.close(); }
+  console.log('✓ English first run, explicit language choices, invalid or unavailable storage');
+}
+
 async function portableChecks(browser) {
   const html = fs.readFileSync(portable, 'utf8');
   for (const file of ['LICENSE', 'docs/fonts/OFL-Mono.txt', 'docs/fonts/OFL-Sans.txt']) {
@@ -348,6 +403,11 @@ async function portableChecks(browser) {
     page.on('request', r => { if (/^https?:/.test(r.url())) external.push(r.url()); });
     await page.goto(pathToFileURL(portable).href);
     await page.waitForSelector('#result:not([hidden])');
+    assert.equal(await page.getAttribute('html', 'lang'), 'en');
+    if (locale === 'zh-CN') {
+      await page.click('#language');
+      assert.equal(await page.getAttribute('html', 'lang'), 'zh-CN');
+    }
     if (width === 320) {
       const fonts = await page.evaluate(async () => {
         const styles = ['400 13px "Plex Mono"', '600 13px "Plex Mono"', '500 14px "Plex Sans"'];
@@ -362,7 +422,7 @@ async function portableChecks(browser) {
       await page.keyboard.press('Escape');
       assert.ok(await page.isHidden('#nav-list'));
       await page.check('#select-page');
-      assert.equal(await page.locator('.asset-row.selected').count(), 10);
+      assert.equal(await page.locator('.asset-row.selected').count(), 24);
       await page.click('#clear-selection');
       await page.selectOption('#sort', 'name:-1');
       await checkWidth(page, 'mobile controls');
@@ -438,12 +498,15 @@ async function main() {
       const release = endpoint.endsWith('/v0.26.1') ? examples.bat.before : examples.bat.after;
       return route.fulfill({ json: fixture(release) });
     });
-    await dashboard(page, base, calls);
+    await compare(page, base, calls);
     await live(page, base, calls, stub);
     await workspace(page, base, calls, stub);
     await page.close();
+    await languageChecks(browser, base);
     await portableChecks(browser);
     await hostedChecks(browser);
+    await require('./films.js')(browser, { view, checkWidth });
+    await require('./surface.js')(browser, base, { view, accessibility });
     await require('./review.js')(browser, base, { view, accessibility, checkWidth, fixture });
     assert.deepEqual(errors, []);
     if (engine === 'chromium') console.log('✓ Automated WCAG 2.0, 2.1 and 2.2 A/AA rule checks');

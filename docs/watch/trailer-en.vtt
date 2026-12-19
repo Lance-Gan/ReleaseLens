@@ -1,0 +1,26 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.960
+An install script requests bat_0.26.1_i686.deb.
+Changing the version alone gives a missing filename.
+
+00:00:04.000 --> 00:00:07.960
+Both releases contain 21 files.
+Eighteen names match, three are missing, and three are new.
+
+00:00:08.000 --> 00:00:11.960
+Select a filename to follow its path through the GitHub release.
+Solid lines join exact matches.
+
+00:00:12.000 --> 00:00:15.960
+The missing i686 package has a possible i386 replacement.
+Verify CPU support before switching.
+
+00:00:16.000 --> 00:00:19.960
+Search for amd64.deb, then inspect the matching filename and its published SHA-256.
+
+00:00:20.000 --> 00:00:24.960
+Export the same check as a pinned GitHub Actions step or a CLI command.
+
+00:00:25.000 --> 00:00:29.960
+Open the offline example at lance-gan.github.io/ReleaseLens/.

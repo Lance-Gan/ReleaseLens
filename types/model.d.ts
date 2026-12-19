@@ -45,15 +45,43 @@ export type AssetRow = Projection & { id: number } & (
   | { status: 'added'; present: true; name: '' }
 )
 
-// Only exact name projections can occupy both ends of a path.
-export type Trace = { rows: AssetRow[] } & (
-  | { status: 'unmatched'; start: number; end: null }
-  | { status: 'matched'; start: number; end: number }
-  | { status: 'added'; start: null; end: number }
-)
+export type GroupBy = 'format' | 'platform' | 'none'
+export type IndexRow = AssetRow & { format: string; platform: string }
+export type Band = {
+  key: string
+  title: string
+  platform: string
+  top: number
+  y: number
+  bottom: number
+  folded: boolean
+  count: { before: number; after: number; missing: number; added: number }
+  rows: IndexRow[]
+}
+export type Route = {
+  row: IndexRow
+  group: Band
+  left: number | null
+  right: number | null
+  sourceNo: number | null
+  targetNo: number | null
+  ownsRight: boolean
+  shared: number
+  index: number
+}
+export interface LayoutOptions {
+  groupBy?: GroupBy
+  folded?: Set<string>
+  priority?: boolean
+  height?: number
+  cap?: number
+  offsetA?: number
+  offsetB?: number
+}
 
 declare global {
   var ReleaseLens: typeof import('../docs/js/engine')
+  var LensLayout: typeof import('../docs/js/layout')
   var LensEvidence: typeof import('../docs/js/evidence')
   interface Window {
     LensUI: {

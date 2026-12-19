@@ -159,6 +159,7 @@ window.LensWorkflow = (() => {
     $('library-title').textContent = t(type);
     $('library-description').textContent = t(type + 'Intro');
     const current = list(type);
+    $('library-count').textContent = current.length + ' / ' + (saved ? 25 : 20);
     $('history-option').hidden = saved;
     $('remember-history').checked = read('remember', 'off') === 'on';
     $('remember-history').onchange = e => {
@@ -204,6 +205,9 @@ window.LensWorkflow = (() => {
       this.onOpen = onOpen;
       this.partial = [];
       $('manifest').addEventListener('input', () => this.clear());
+      for (const type of ['keyup', 'click', 'focus', 'select']) {
+        $('manifest').addEventListener(type, () => this.syncLine());
+      }
       $('manifest').addEventListener('scroll', () => { $('line-numbers').scrollTop = $('manifest').scrollTop; });
       $('jump').addEventListener('click', () => this.goToLine(this.invalidLine));
       $('batch-run').addEventListener('click', () => this.task ? this.cancel() : this.start());
@@ -256,6 +260,25 @@ window.LensWorkflow = (() => {
       this.preview();
     }
 
+    syncLine() {
+      const editor = $('manifest');
+      if (!this.lines?.length || document.activeElement !== editor) return;
+      const line = editor.value.slice(0, editor.selectionStart).split('\n').length;
+      let current;
+      for (const row of document.querySelectorAll('.batch-output [data-line]')) {
+        const active = Number(row.dataset.line) === line;
+        row.classList.toggle('editing', active);
+        if (active) current = row;
+      }
+      if (current && innerWidth >= 960) {
+        const host = current.closest('.batch-output');
+        const top = current.offsetTop - host.scrollTop;
+        if (top < 60 || top + current.offsetHeight > host.clientHeight) {
+          host.scrollTop = Math.max(0, current.offsetTop - 66);
+        }
+      }
+    }
+
     goToLine(index) {
       const editor = $('manifest');
       const lines = editor.value.split('\n');
@@ -264,6 +287,7 @@ window.LensWorkflow = (() => {
       editor.setSelectionRange(start, start + lines[index - 1].length);
       editor.scrollTop = Math.max(0, (index - 2) * parseFloat(getComputedStyle(editor).lineHeight));
       editor.scrollLeft = 0;
+      this.syncLine();
     }
 
     preview() {
@@ -271,6 +295,7 @@ window.LensWorkflow = (() => {
       const src = editor.value;
       const json = src.trimStart().startsWith('[');
       const lines = src.split('\n');
+      this.lines = json ? [] : lines.flatMap((line, i) => line.trim() && !line.trim().startsWith('#') ? [i + 1] : []);
       const status = $('manifest-status');
       this.invalidLine = null;
       this.pending = [];
@@ -315,7 +340,16 @@ window.LensWorkflow = (() => {
       const glyph = done ? result ? outcome : 'alert' : 'clock';
       const marker = icon(glyph);
       marker.classList.add('marker', outcome);
-      row.append(node('span', 'record-index', String(index + 1).padStart(2, '0')), open, marker, text);
+      const line = this.lines[index];
+      const number = String(line || index + 1).padStart(2, '0');
+      const jump = line ? button('record-index', number, null, () => this.goToLine(line)) : node('span', 'record-index', number);
+      if (line) {
+        row.dataset.line = line;
+        jump.disabled = open.disabled;
+        jump.title = t('editLine', line);
+        jump.setAttribute('aria-label', number + ' · ' + jump.title);
+      }
+      row.append(jump, open, marker, text);
       if (!open.disabled) {
         row.classList.add('clickable');
         row.addEventListener('click', e => { if (!e.target.closest('button')) open.click(); });
@@ -324,12 +358,14 @@ window.LensWorkflow = (() => {
     }
 
     queue() {
+      $('batch-guide').hidden = !!this.pending.length || !!this.result;
       $('queue').hidden = !this.pending.length || !!this.result;
       if ($('queue').hidden) return $('queue-rows').replaceChildren();
       $('queue-summary').textContent = this.task || this.stopped ?
         t('progress', this.partial.length, this.pending.length) : t('planCaption');
       $('queue-rows').replaceChildren(...this.pending.map((input, i) =>
         this.record(this.partial[i] || { input }, i, false)));
+      this.syncLine();
     }
 
     message(text, error = false) {
@@ -379,6 +415,7 @@ window.LensWorkflow = (() => {
         t('summary', passed, unmatched, errors);
       $('batch-rows').replaceChildren(...items.map((item, i) => this.record(item, i, true)));
       $('batch-results').hidden = false;
+      this.syncLine();
     }
   }
   return { hosted, run, Picker, library, remember, has, list, Batch };

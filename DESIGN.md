@@ -1,27 +1,44 @@
 # Reading a release
 
-ReleaseLens helps maintainers decide which lines of an install script need attention after a version bump. The smallest unit of work is a filename, its projection into the next tag and the evidence for or against that projection.
+A maintainer edits a version in a download URL. Which exact filenames will stop resolving in the next release? ReleaseLens puts that question on the working surface. The main objects are two published inventories, a projection for each original name and the evidence available for the selected file.
 
-## Order of attention
+## Work from the files
 
-1. The repository and the two tags form one editable expression. Keep the controls close to the result. Loading an example, shared query or local report must never trigger a live request.
-2. A missing filename deserves attention first. Counts double as filters. Each connection in the comparison drawing represents a projected name found in the target. A loose end stays loose even when there is a plausible candidate. Multiple projections may share a destination.
-3. The file list is a quick index. Each line gives the literal name, a state and a size delta when both sizes exist. Keep the active line in place when comparing nearby files. Preserve the user's search, view and selection while moving through the evidence.
-4. The inspector exposes the exact name checked, the changed tokens and the provenance of metadata. Let the reader compare architecture labels and inspect full SHA-256 values. Never offer a candidate as a verified replacement URL. A digest in metadata is an assertion by the source. Download success, authenticity and runtime compatibility remain untested.
-5. Changes to inputs, progress, failure and cancellation must never pass old results off as fresh ones. Keep the last completed comparison recoverable with its own labels, filters and selection. Keep secrets and arbitrary remote links out of reports and navigation.
+The rail holds the repository or asset URL, the explicit network action and report tools. Editable release tags sit above their own columns. Their counts describe the full published inventories. Only show a total size when every asset has a valid measurement. The ReleaseLens menu keeps saved inputs, history, batch checks and report import available without a permanent navigation area.
 
-## Visual grammar
+A file name in column A belongs to the original release. A file name in column B must exist in the target release. Keep the two sets independent. For example, the bat snapshot contains eight Debian packages on each side. Three projected names are absent and three names are new. Putting unrelated files on the same horizontal line cannot establish a match.
 
-- The two endpoints of the mark reappear in the release drawing, list symbols and filename comparisons. A solid connection means the expected filename exists. A stop denotes absence. A plus denotes a new file. A dotted line with a question mark signals a hypothesis. Use a text label for each outcome.
-- Use paper and ink for the working surface. Reserve oxide red for missing names, cool green for additions, and neutral lines for matches. Keep active controls and focus distinct from risk. No colored panels of diff lines. Highlight individual changed tokens with signs and text context.
-- The main page has no permanent tool rail. Thin rules separate changes in reading direction. Avoid nested boxes. Use shadows only on temporary surfaces. Group related text through alignment and a four-pixel spacing scale. File rows stay compact, while the inspector has room for long technical strings.
-- Use IBM Plex Sans with native CJK fallback for directions and IBM Plex Mono for names, counts, labels extracted from names, sizes and digests. Never alter the underlying name to produce syntax styling. Preserve separators, repeated tokens, case and Unicode. Let the user copy complete literals.
-- On narrower screens the selected file and its evidence stay together in reading order. Preserve the same actions and meanings at high zoom and in both themes. Keep shortcuts optional and respect reduced motion, high contrast and keyboard focus.
+| Mark | Meaning | Interaction |
+| --- | --- | --- |
+| A solid path | The projected name exists | Inspect either endpoint or the path |
+| A cross at the end of a short path | The expected filename is absent | Compare the literal projection with the published names |
+| A plus at the beginning of a short path | The target has a new filename | Inspect the published file |
+| A dotted path with a question mark | A possible replacement for the selected file | Visit the candidate, then return to the original |
+| Several paths to one endpoint | Multiple originals project to one name | Count the published target once |
 
-## Checks for changes
+Status counts are the full comparison and double as filters. There is one review entry per original, plus the new names. The two ordinal sequences label positions in the current inventories. Keep positions stable while folding groups. Grouping follows the chosen file property. Explicit sorting temporarily removes the groups. The wrapping list and the inline inspector on narrow screens must give the same answers.
 
-Run the [project checks](CONTRIBUTING.md). Inspect both languages and themes, 320 px through wide desktop, keyboard traversal, long filenames, missing metadata, empty filters, an empty target, many-to-one matches and large inventories. Include retry, cancel, changing a query in flight, changing scope with filters, local replay and offline operation. Aesthetic changes must preserve the difference between a computed match, a guess and unavailable evidence.
+## Geometry and interaction
+
+- `layout.js` computes positions in CSS pixels, including group headings. Keep the source and target ordinals, the visible endpoints and the solid connections in this model. A candidate never becomes an edge in the comparison data.
+- `plane.js` places the corresponding file controls at those positions. Retain the focused control when scrolling through a large comparison. Include paths that cross the viewport even when both endpoints are outside it.
+- `map.js` draws a viewport-sized SVG over the same coordinates. Keep the dotted candidate overlay separate. When filtering removes a candidate, the inspector can still open it and return to the prior filter.
+- `table.js` owns review state. A change of layout, row spacing or inspector width must preserve the selected file, checked rows and viewed state. Changing filters starts a fresh selection. The inspector divider supports dragging, arrow keys, Home and double-click to reset.
+- `commands.js` searches only the active inventory and available commands. Keep file queries out of URLs, history and network requests. A top-level command must be available even when single-key shortcuts are disabled.
+- In a batch, keep the editor and the parsed queue together. Text line numbers must include comments and empty lines. A JSON array has no such mapping. Do not invent a line reference. Preserve completed results after cancellation.
+
+## Trust and legibility
+
+The inspector compares original, projected and candidate names with literal token emphasis. Display complete names in the inspector and copy the original strings. If a column runs short of space, keep the distinguishing filename suffix. Preserve case, separators, repeated tokens and Unicode. Use IBM Plex Mono for technical literals and Plex Sans with a native CJK fallback for instructions.
+
+Paper and ink establish a continuous surface. Oxide marks an absent name, green marks an addition, and amber identifies the candidate path. Use symbols and text to convey the same meanings without color. Reserve shadows for temporary menus and dialogs. Avoid ornamental charts. Size rules use a common scale and expose their byte counts. A missing measurement stays unknown.
+
+Keep the last completed comparison recoverable during an edit, retry or cancellation. Show its original tags and withhold share and export actions until the query is restored or a new check finishes. Opening an example, a shared query or a JSON report must never trigger a live request. The SHA-256 dialog performs its comparison locally. A matching digest alone cannot establish the source's trustworthiness. A name match establishes neither download success nor compatibility.
+
+## Verification
+
+Run the [project checks](CONTRIBUTING.md). In both languages and themes, inspect 320 px through wide desktop, keyboard traversal, zoom, forced colors, long names, missing metadata, empty filters, an empty target, many-to-one projections and large inventories. Include retry, cancellation, editing during a request, scope changes with filters, JSON replay and offline operation. The browser suite measures real SVG and button centres after scrolling, changing density and resizing the inspector. Test speech output separately on assistive devices.
 
 ## References
 
-[Linear's UI redesign](https://linear.app/now/how-we-redesigned-the-linear-ui) informed the handling of navigation density and hierarchy. [GitHub's review workflow](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/reviewing-proposed-changes-in-a-pull-request) informed file-by-file navigation. The release drawing and filename inspector are specific to ReleaseLens.
+[Ableton Live's Arrangement View](https://www.ableton.com/en/live-manual/12/arrangement-view/) informed the use of a shared coordinate system. [DaVinci Resolve's editing tools](https://www.blackmagicdesign.com/products/davinciresolve/edit) inspired a selection-linked inspector. [Raycast's Action Panel](https://manual.raycast.com/action-panel) informed contextual keyboard access. [GitHub's file review workflow](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/reviewing-proposed-changes-in-a-pull-request) informed the separation of review progress and technical verdicts. The paired release inventories, path geometry and name inspection model are specific to ReleaseLens.

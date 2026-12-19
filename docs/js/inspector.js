@@ -128,15 +128,37 @@ window.LensInspector = (() => {
       const parts = tokens(text, release.tag);
       const meta = metadata(release, text);
       const { platform, format } = describe(text);
-      const humanSize = node('span', 'bytes', bytes(meta.size));
-      if (Number.isFinite(meta.size)) humanSize.title = meta.size + ' B';
+      const humanSize = node('span', 'measured');
+      if (Number.isFinite(meta.size)) {
+        const value = button('bytes', bytes(meta.size), null, () => {
+          const exact = value.getAttribute('aria-pressed') !== 'true';
+          value.setAttribute('aria-pressed', String(exact));
+          value.textContent = exact ? meta.size + ' B' : bytes(meta.size);
+        });
+        value.setAttribute('aria-pressed', 'false');
+        value.title = t('rawBytes', meta.size);
+        humanSize.append(value);
+      }
       columns.push({
         platform: platform === 'other' ? null : platform,
         archToken: architectureText(parts) || null,
         format: format === 'other' ? null : format,
+        raw: meta.size,
         size: Number.isFinite(meta.size) ? humanSize : null,
         digest: meta.digest ? hashControl(text, meta.digest, imported) : null,
       });
+    }
+    const [a, b] = columns.map(col => col?.raw);
+    const comparable = Number.isSafeInteger(a) && Number.isSafeInteger(b);
+    if (comparable) {
+      for (const column of columns) {
+        const scale = node('span', 'size-rule');
+        const fill = node('span');
+        fill.style.width = 100 * column.raw / Math.max(1, a, b) + '%';
+        scale.append(fill);
+        scale.setAttribute('aria-hidden', 'true');
+        column.size.append(scale);
+      }
     }
     head.append(labels);
     const body = node('tbody');
@@ -155,6 +177,24 @@ window.LensInspector = (() => {
         row.classList.add('mismatch');
       }
       body.append(row);
+      if (prop === 'size' && comparable) {
+        const delta = b - a;
+        const line = node('tr', 'size-change');
+        const title = node('th', '', t('deltaSize'));
+        title.scope = 'row';
+        const sign = delta > 0 ? '+' : delta < 0 ? '−' : '';
+        const value = node('td', '', sign + bytes(Math.abs(delta)));
+        value.colSpan = 2;
+        value.title = t(candidate ? 'candidateSize' : 'compareSize') + ' · ' + sign + t('rawBytes', Math.abs(delta));
+        if (a > 0) {
+          const pct = Math.abs(delta / a) * 100;
+          const ratio = pct > 0 && pct < 0.1 ? '<0.1' :
+            sign + new Intl.NumberFormat(ui.lang, { maximumFractionDigits: 1 }).format(pct);
+          value.append(node('span', 'muted', '  (' + ratio + '%)'));
+        }
+        line.append(title, value);
+        body.append(line);
+      }
     }
     grid.append(caption, head, body);
     return grid;
@@ -182,9 +222,8 @@ window.LensInspector = (() => {
     return group;
   }
 
-  function detail({ result, row, example, imported, onInspect, seen, onRead, choice = 0, onChoose }) {
+  function detail({ result, selected, row, example, imported, onInspect, seen, onRead, choice = 0, onChoose, onCandidate, onBack }) {
     const added = row.status === 'added';
-    const selected = added ? null : result.selection?.name === row.name ? result : core.select(result, row.name);
     const status = added ? 'new' : selected.status;
     const candidates = selected?.candidates || [];
     const candidate = candidates[choice];
@@ -226,7 +265,10 @@ window.LensInspector = (() => {
     const health = node('div', 'link-health');
     health.append(icon('link'), node('strong', '', t(added ? 'nameAdded' : row.present ? 'namePresent' : 'nameAbsent')),
       node('span', '', t('untested')));
-    outer.append(explanation, facts(result, row.name, actual, candidate, imported), health);
+    outer.append(explanation);
+    if (onCandidate) outer.append(button('trace-link', t('locateCandidate'), 'lens', onCandidate));
+    if (onBack) outer.append(button('trace-link', t('returnToFile'), 'back', onBack));
+    outer.append(facts(result, row.name, actual, candidate, imported), health);
 
     const foot = node('div', 'detail-bottom');
     const marked = button('read-state', t(seen ? 'read' : 'markRead'), seen ? 'check' : 'audit', onRead);

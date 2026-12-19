@@ -33,18 +33,27 @@
     const count = flow.list('saved').length;
     $('saved-count').textContent = count;
     $('saved-count').hidden = !count;
-    $('where').hidden = $('tools').hidden = !active;
+    $('entry').hidden = !compare;
+    $('help').querySelector('span').textContent = t('guide');
+    $('back-to-work').hidden = compare;
+    $('status-bar').hidden = !active;
+    $('tools').hidden = !active || !!state.draft;
+    $('review').classList.toggle('empty-work', !active);
     $('compare-page').classList.toggle('has-result', !!active);
     $('releases').removeAttribute('href');
     $('releases').title = t('repo');
     $('compare-page').classList.toggle('is-previous', !!state.draft);
+    for (const meta of $$('.metadata')) meta.hidden = !active || !!state.draft;
+    $('choose-demo').querySelector('span').textContent = t(active && state.example && !state.draft ? 'example' : 'examples');
     $('run').querySelector('span').textContent = t(active && !state.draft ? 'refresh' : state.mode === 'asset' ? 'check' : 'run');
     if (active) {
       const { repo } = active;
       $('project').textContent = repo;
       $('project').href = 'https://github.com/' + repo + '/releases';
       const inlineProject = state.mode === 'release' && !state.draft;
-      $('project').hidden = inlineProject;
+      $('source-context').hidden = inlineProject;
+      $('previous-tags').textContent = (state.draft ? t('previous') + ' · ' : '') +
+        active.before.tag + ' → ' + active.after.tag;
       if (inlineProject) {
         $('releases').href = $('project').href;
         $('releases').title = repo + ' · GitHub Releases';
@@ -56,7 +65,7 @@
       if (state.draft) $('where').textContent = t('previous') + ' · ' + $('where').textContent;
       const marked = flow.has(checks.pinned(active));
       $('bookmark').setAttribute('aria-pressed', String(marked));
-      $('bookmark').querySelector('span').textContent = t(marked ? 'saved' : 'save');
+      $('bookmark').querySelector('span').textContent = t(marked ? 'removeSaved' : 'save');
       label($('bookmark'), t(marked ? 'removeSaved' : 'save'));
     }
   }
@@ -88,11 +97,11 @@
     state.page = page;
     route(true);
     ui.closeMenus();
-    ui.nav();
     $('compare-page').hidden = page !== 'compare';
     $('batch-page').hidden = page !== 'batch';
     $('library-page').hidden = !['saved', 'history'].includes(page);
     menu();
+    if (page === 'compare' && state.result) table.refreshWindow();
     if (!$('library-page').hidden) library();
     if (page === 'batch') batch.render();
     $('main').focus({ preventScroll: true });
@@ -103,7 +112,7 @@
     state.mode = mode;
     const single = mode === 'asset';
     for (const id of ['repo-field', 'from-field', 'swap']) $(id).hidden = single;
-    $('url-field').hidden = !single;
+    $('base-readonly').hidden = $('one-way').hidden = $('url-field').hidden = !single;
     $('lookup').classList.toggle('single', single);
     $('release-mode').setAttribute('aria-pressed', String(!single));
     $('asset-mode').setAttribute('aria-pressed', String(single));
@@ -125,7 +134,14 @@
   }
 
   function measureQuery() {
+    let from = t('fromURL');
+    if (state.mode === 'asset') {
+      try { from = core.parseAssetURL($('url').value).from; }
+      catch { /* Keep the placeholder for incomplete input. */ }
+    }
+    $('base-label').textContent = $('base-label').title = from;
     for (const id of ['repo', 'from', 'to']) {
+      $(id).title = $(id).value;
       const width = Array.from($(id).value).reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 2 : 1), 0);
       $(id + '-field').style.setProperty('--chars', Math.max(7, width));
     }
@@ -156,7 +172,7 @@
   function stopTask() {
     state.task?.abort();
     state.task = null;
-    for (const el of $$('#lookup input')) {
+    for (const el of $$('#lookup input,#editions input')) {
       el.removeAttribute('aria-invalid');
       el.removeAttribute('aria-describedby');
     }
@@ -246,14 +262,21 @@
     if (counts.matched !== matchedTargets) notes.push(t('overlap', counts.matched, matchedTargets));
     $('overlap').hidden = !notes.length;
     $('overlap').textContent = notes.join(' ');
-    $('total-files').textContent = t('refs', before.count, after.count);
     $('result-announcement').textContent = t('mapped', counts.missing, counts.added, counts.matched);
-    for (const [id, release] of [['source-tag', before], ['target-tag', after]]) {
-      $(id).textContent = release.tag;
-      $(id).href = release.url;
-      $(id).title = release.publishedAt ? t('published', ui.date(release.publishedAt)) : release.tag;
+    for (const [side, release] of [['source', before], ['target', after]]) {
+      const tag = $(side + '-tag');
+      tag.textContent = release.publishedAt ? ui.date(release.publishedAt) : t('needTag');
+      tag.append(icon('external'));
+      tag.href = release.url;
+      label(tag, tag.textContent + ' · ' + t('tagged', release.tag));
+      $(side + '-count').textContent = t('fileCount', release.count);
+      const bytes = window.LensInventory.totalSize(release);
+      const total = $(side + '-total');
+      total.hidden = bytes === null;
+      total.textContent = ui.bytes(bytes);
+      total.title = t('totalBytes') + ' · ' + bytes + ' B';
     }
-    $('limit-note').textContent = [state.imported ? t('importedNote') : state.example ? t('offlineLimit') : flow.hosted ? t('serverNote') : '', t('limit')].join(' ').trim();
+    $('limit-note').textContent = [state.imported ? t('importedNote') : state.example ? '' : flow.hosted ? t('serverNote') : '', t('limit')].join(' ').trim();
     menu();
   }
 
@@ -277,6 +300,7 @@
   }
 
   function inspect(file) {
+    if (state.draft || state.task) return toast(t('draft'));
     if (file) state.file = file;
     state.result = core.select(state.result, file);
     fill(checks.pinned(state.result));
@@ -380,13 +404,24 @@
     ui.write('shortcuts', e.target.checked ? 'on' : 'off');
   };
 
+  const commands = new window.LensCommands(state, table, navigate, input => {
+    if (state.task || state.page !== 'compare') return;
+    fill(input);
+    draft('ready');
+    $('run').focus();
+  });
   function keyboard(e) {
     if ($$('dialog[open]').length || e.isComposing) return;
+    if (e.defaultPrevented) return;
+    if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey) {
+      e.preventDefault();
+      return commands.show();
+    }
     if (e.key === 'Escape') {
       if (ui.closeMenus(true)) return;
       if (state.page !== 'compare') return;
       if (state.task) return cancel();
-      if (state.draft && e.target.closest('#lookup')) return revert();
+      if (state.draft && e.target.closest('#lookup,#editions')) return revert();
       if (state.result && !e.target.closest('input,textarea,select')) table.collapse();
       return;
     }
@@ -402,6 +437,7 @@
     if (state.page !== 'compare' || !state.result) return;
     if (e.key === '/') { e.preventDefault(); $('filter').focus(); }
     if (e.key === 'v' && !e.repeat) { e.preventDefault(); table.toggleRead(); }
+    if (['[', ']'].includes(e.key)) { e.preventDefault(); table.changeFile(e.key === ']' ? 1 : -1); }
     if (['j', 'k'].includes(e.key)) { e.preventDefault(); table.step(e.key === 'j' ? 1 : -1); }
   }
 
@@ -415,14 +451,14 @@
   }
 
   $('lookup').addEventListener('submit', e => { e.preventDefault(); submit(); });
-  $('lookup').addEventListener('input', e => edited(e.target.id));
+  for (const id of ['lookup', 'editions']) $(id).addEventListener('input', e => edited(e.target.id));
   $('clear').onclick = () => { $('url').value = ''; edited('url'); $('url').focus(); };
   $('swap').onclick = swap;
   $('release-mode').onclick = () => switchMode('release');
   $('asset-mode').onclick = () => switchMode('asset');
   $('language').onclick = () => { ui.switchLanguage(); localize(); };
-  $('help').onclick = $('example-info').onclick = () => { ui.nav(); $('guide').showModal(); };
-  $('home').onclick = () => demo('bat', 'release');
+  $('status-keys').onclick = $('help').onclick = $('example-info').onclick = () => { ui.closeMenus(true); $('guide').showModal(); };
+  $('back-to-work').onclick = () => navigate('compare');
   $('try-example').onclick = () => demo('bat');
   $('bookmark').onclick = () => { flow.remember(checks.pinned(state.result), 'saved'); menu(); };
   $('share').onclick = () => copy(shareURL(), 'linkDone');

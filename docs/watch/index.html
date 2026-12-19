@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Watch ReleaseLens compare two GitHub releases. Follow the bat example, verify a SHA-256 and open a report offline.">
+  <title>ReleaseLens · Videos</title>
+  <link rel="icon" type="image/svg+xml" href="../img/mark.svg">
+  <link rel="stylesheet" href="watch.css?v=0.4.0">
+  <script defer src="timeline.js?v=0.4.0"></script>
+  <script defer src="player.js?v=0.4.0"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../index.html"><img src="../img/mark.svg" width="30" height="30" alt="">ReleaseLens</a>
+    <nav id="films" aria-label="Videos">
+      <a id="trailer" href="?film=trailer"><span id="promo-name">Product film</span><small>00:30</small></a>
+      <a id="demo" href="?film=demo"><span id="demo-name">Walkthrough</span><small>01:45</small></a>
+    </nav>
+    <a id="language" href="?lang=zh" lang="zh-CN">中文</a>
+  </header>
+  <main>
+    <div class="screen">
+      <div class="stage">
+        <video id="video" playsinline controls preload="metadata" aria-label="ReleaseLens"></video>
+        <button id="play" type="button" hidden><img id="cover" width="1440" height="810" alt=""></button>
+      </div>
+      <aside id="notes" aria-label="Video navigation">
+        <div class="choice">
+          <button id="chapters" type="button" aria-pressed="true" aria-controls="entries">Chapters</button>
+          <button id="transcript" type="button" aria-pressed="false" aria-controls="entries">Transcript</button>
+        </div>
+        <ol id="entries"></ol>
+      </aside>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <section>
+      <div class="summary">
+        <h1 id="title">ReleaseLens</h1>
+        <p id="description"></p>
+        <a class="try" id="try" href="../index.html#demo=bat&amp;mode=release">Open the bat example</a>
+      </div>
+      <div class="tools">
+        <a id="hd" href="https://github.com/Lance-Gan/ReleaseLens/releases/tag/v0.4.0">Download 1080p</a>
+        <a id="captions" href="trailer-en.vtt" download>Captions</a>
+        <button type="button" id="share">Copy link at</button>
+        <label id="manual" hidden><span id="manual-label">Copy this link</span><input id="address" readonly></label>
+        <span id="status" role="status"></span>
+      </div>
+    </section>
+    <noscript>
+      <p><a href="trailer-en.mp4">Watch the product film</a> · <a href="demo-en.mp4">Watch the walkthrough</a></p>
+      <p lang="zh-CN"><a href="trailer-zh.mp4">产品宣传片</a> · <a href="demo-zh.mp4">操作演示</a></p>
+    </noscript>
+  </main>
+</body>
+</html>

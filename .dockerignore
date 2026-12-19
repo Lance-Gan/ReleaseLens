@@ -9,3 +9,5 @@
 !lib/service.js
 !docs/
 !docs/**
+# The films are hosted separately from the comparison API.
+docs/watch/

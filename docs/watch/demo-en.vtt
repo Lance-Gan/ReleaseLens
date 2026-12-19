@@ -1,0 +1,97 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.960
+Check a GitHub release
+Follow a real package from one version to the next.
+
+00:00:04.000 --> 00:00:07.960
+Open the bat example.
+The example loads offline. A is the base release. B is the target.
+
+00:00:08.000 --> 00:00:11.360
+Open Commands with ⌘ K or Ctrl K.
+Enter a repository, a base tag and a target tag on one line.
+
+00:00:11.400 --> 00:00:14.960
+sharkdp/bat v0.26.1 v0.27.0
+Press Enter to fill the fields. You can still edit them.
+
+00:00:15.000 --> 00:00:18.260
+Select Compare to read GitHub release metadata.
+The files themselves stay on GitHub.
+
+00:00:18.300 --> 00:00:21.960
+Each release lists 21 files.
+18 expected names match. Three are missing and three are new.
+
+00:00:22.000 --> 00:00:26.260
+Select bat_0.26.1_i686.deb in column A.
+The cross marks the missing name. Follow the dotted line to the question mark.
+
+00:00:26.300 --> 00:00:30.560
+Compare i686 with i386.
+The CPU label changed. Confirm compatibility with the publisher.
+
+00:00:30.600 --> 00:00:35.360
+Use Locate candidate, then Back to original.
+The candidate has its own entry in column B.
+
+00:00:35.400 --> 00:00:39.960
+Switch to URL to isolate one download.
+For your own check, paste a fixed release asset URL and enter the target tag.
+
+00:00:40.000 --> 00:00:43.960
+Select Releases, then Unmatched.
+The list now contains just the three missing names.
+
+00:00:44.000 --> 00:00:48.960
+Mark a file viewed. Move to the next change.
+The shortcuts are V and ]. Viewing a file leaves its verdict intact.
+
+00:00:49.000 --> 00:00:53.960
+Select All, then open Commands again.
+Type amd64.deb and choose bat_0.26.1_amd64.deb.
+
+00:00:54.000 --> 00:00:58.960
+The solid line means the filename matches.
+Select a rounded file size to see the exact byte count.
+
+00:00:59.000 --> 00:01:03.960
+Select the target SHA-256.
+Paste a digest or choose a local file up to 64 MiB. The file stays on your device.
+
+00:01:04.000 --> 00:01:08.960
+One digit is different in this test value.
+A mismatch means you should check the file and the digest source.
+
+00:01:09.000 --> 00:01:14.960
+Open Export and choose Use in CI or CLI.
+Copy the generated step or command to repeat this comparison with fixed tags.
+
+00:01:15.000 --> 00:01:18.960
+Choose Export → Download JSON.
+Keep the JSON report to review the same inventory offline.
+
+00:01:19.000 --> 00:01:23.960
+Choose ReleaseLens → Open JSON report.
+Select the file you just saved. The app recalculates the result locally.
+
+00:01:24.000 --> 00:01:29.460
+Open Batch checks and select Use sample list.
+Enter up to 25 checks, one per line, or import a saved list.
+
+00:01:29.500 --> 00:01:32.960
+Click a preview line number to find the input.
+Check the repository and tags before running the batch.
+
+00:01:33.000 --> 00:01:36.960
+Select Run checks.
+Here one check passed, two need review and none are incomplete.
+
+00:01:37.000 --> 00:01:40.960
+Save the batch report or open a result.
+Use Download JSON to bring all three results back into ReleaseLens later.
+
+00:01:41.000 --> 00:01:44.960
+Try your own repository.
+Open ReleaseLens and start with a pinned release tag.

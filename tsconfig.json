@@ -13,6 +13,7 @@
     "types/*.d.ts",
     "docs/js/engine.js",
     "docs/js/evidence.js",
+    "docs/js/layout.js",
     "docs/js/map.js"
   ]
 }

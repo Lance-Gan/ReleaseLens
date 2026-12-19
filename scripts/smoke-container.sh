@@ -16,8 +16,14 @@ assert.notEqual(process.getuid(), 0);
   assert.equal(api.info.version, health.version);
   const html = await (await fetch(url)).text();
   assert.ok(html.includes("data-service=\"local\""));
-  for (const name of ["app", "map", "inspector", "evidence"]) {
-    assert.equal((await fetch(url + "/js/" + name + ".js")).status, 200);
+  const assets = [...html.matchAll(/(?:src|href)="((?:js\/[a-z0-9]+\.js|style\.css|img\/mark\.svg)\?v=[^"]+)"/g)].map(m => m[1]);
+  for (const name of ["app", "map", "inspector", "evidence", "commands", "layout", "plane"]) {
+    assert.ok(assets.includes("js/" + name + ".js?v=" + health.version));
+  }
+  for (const file of new Set(assets)) {
+    const asset = await fetch(url + "/" + file);
+    assert.equal(asset.status, 200, file);
+    assert.ok((await asset.arrayBuffer()).byteLength > 0, file);
   }
   const font = await fetch(url + "/fonts/plex-sans.woff2");
   assert.equal(font.headers.get("content-type"), "font/woff2");

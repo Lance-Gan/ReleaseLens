@@ -147,3 +147,20 @@ test('the manifest editor and parser count leading blank lines, comments and dif
     assert.throws(() => checks.parse(invalid), { code: 'INVALID_MANIFEST', line: 5 });
   }
 });
+
+test('release totals count published files exactly once and do not impute missing bytes', () => {
+  const { totalSize } = inventory;
+  const bat = report.demo('bat');
+  assert.equal(totalSize(bat.before), 68648450);
+  assert.equal(totalSize(bat.after), 77039362);
+  assert.equal(totalSize({ count: 0 }), 0);
+  assert.equal(totalSize({ count: 1 }), null);
+  assert.equal(totalSize({ count: 1, info: { a: { size: 0 } } }), 0);
+  for (const size of [null, undefined, -1, 0.1, '12', NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
+    assert.equal(totalSize({ count: 2, info: { a: { size }, b: { size: 1 } } }), null);
+  }
+  const many = report.demo('localsend');
+  const sizes = Object.values(many.after.info).map(i => i.size);
+  assert.equal(many.matchedTargets, 4);
+  assert.equal(totalSize(many.after), sizes.reduce((a, b) => a + b, 0));
+});

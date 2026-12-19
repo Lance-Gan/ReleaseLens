@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ReleaseLens self-hosted API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Same-origin metadata service. Access control belongs at the private ingress. No GitHub token is accepted from a browser."
   },
   "servers": [
